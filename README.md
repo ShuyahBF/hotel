@@ -69,7 +69,10 @@ Développement du site avec rechargement : `npm run dev` (port 5173, appels /api
 (secret). Aucun disque n'est nécessaire : les photos et pièces jointes sont gardées dans MongoDB (photos réduites à 1280 px, miniatures de 480 px pour les pages). À CHAQUE déploiement, mettre à jour `backend/lot.py`
 (version, lot, date) et ajouter la carte correspondante dans `backend/nouveautes.py` (règles 1, 2 et 5 du propriétaire).
 
-## Paiement en ligne
+## Paiement en ligne (PawaPay) et WhatsApp
+Voir *Paramètres → Paiement en ligne* et *Paramètres → WhatsApp* : variables à poser dans Render, adresses à coller dans PawaPay et Meta, et guide pas à pas. Variables : `HOTEL_PAIEMENT_FOURNISSEUR=pawapay`, `PAWAPAY_API_TOKEN`, `PAWAPAY_ENV`, `PAWAPAY_CALLBACK_SECRET`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `PUBLIC_BASE_URL`.
+
+## Paiement en ligne (ancien texte)
 Le fournisseur est une **simulation** (succès immédiat ; un numéro se terminant par `0000` simule un refus). Un vrai fournisseur (Orange Money,
 Moov Money, Wave, PawaPay…) se branche dans une seule fonction : `_debiter` de `backend/app/routes/public.py`.
 

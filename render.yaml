@@ -24,6 +24,24 @@ services:
         sync: false
       - key: HOTEL_SEED_TEST     # 1 = génère les données de test au tout premier démarrage (le super-administrateur peut les supprimer)
         value: "1"
-      - key: HOTEL_PAIEMENT_FOURNISSEUR
+      - key: HOTEL_PAIEMENT_FOURNISSEUR   # simulation (démonstration) ou pawapay (paiements réels)
         value: simulation
+      - key: PUBLIC_BASE_URL             # adresse publique du site (retour PawaPay, pièces jointes WhatsApp)
+        value: https://hotel-sng-eu.onrender.com
+      - key: PAWAPAY_ENV                 # sandbox (essais) ou production
+        value: sandbox
+      - key: PAWAPAY_API_TOKEN           # jeton API PawaPay (saisi dans Render)
+        sync: false
+      - key: PAWAPAY_CALLBACK_SECRET     # secret de l'adresse de rappel PawaPay (généré par Render)
+        generateValue: true
+      - key: WHATSAPP_TOKEN              # jeton permanent Meta (saisi dans Render)
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_WABA_ID            # identifiant du compte WhatsApp Business (liste des modèles)
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN       # jeton de vérification du webhook (à inventer, le même dans Meta)
+        generateValue: true
+      - key: WHATSAPP_APP_SECRET         # secret de l'application Meta (signature des appels)
+        sync: false
 
