@@ -7,6 +7,7 @@ _tmp = tempfile.mkdtemp(prefix="hotel-tests-")
 os.environ["HOTEL_DATA_DIR"] = _tmp
 os.environ["HOTEL_SANS_LIMITE"] = "1"
 os.environ["HOTEL_SUPERADMIN_PASSWORD"] = "SuperTest2026"
+os.environ["HOTEL_PRESENCE_SAWALI"] = "0"  # pas de signal réel pendant les tests
 os.environ["HOTEL_SEED_TEST"] = "0"  # les tests génèrent eux-mêmes les données de test
 
 import mongomock
