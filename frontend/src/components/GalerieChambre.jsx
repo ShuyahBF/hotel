@@ -8,9 +8,10 @@ export function vuesDe(chambre) {
   return [...(chambre.photos || []).map((url) => ({ type: "photo", url })), ...VUES.map((_, vue) => ({ type: "illustration", vue }))];
 }
 
-export function Vignette({ chambre, vue, className = "" }) {
+// `mini` : miniature légère (480 px, ~30 ko) pour les cartes et vignettes ; la grande photo n'est chargée que dans la galerie (connexions lentes)
+export function Vignette({ chambre, vue, className = "", mini = false }) {
   return vue.type === "photo"
-    ? <img src={vue.url} alt={`Photo — ${chambre.nom}`} className={`h-full w-full object-cover ${className}`} loading="lazy" />
+    ? <img src={mini ? `${vue.url}?v=mini` : vue.url} alt={`Photo — ${chambre.nom}`} className={`h-full w-full object-cover ${className}`} loading="lazy" decoding="async" />
     : <RoomPhoto chambre={chambre} vue={vue.vue} className={className} />;
 }
 
@@ -29,7 +30,7 @@ export default function GalerieChambre({ chambre, hauteur = "h-64 sm:h-80" }) {
       <div className="mt-2 flex gap-2 overflow-x-auto pb-1 defile-fin">
         {vues.map((v, k) => (
           <button key={k} onClick={() => setI(k)} aria-label={`Voir la photo ${k + 1}`} className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg ring-2 ${k === i ? "ring-brand" : "ring-transparent opacity-70 hover:opacity-100"}`}>
-            <Vignette chambre={chambre} vue={v} />
+            <Vignette chambre={chambre} vue={v} mini />
           </button>
         ))}
       </div>

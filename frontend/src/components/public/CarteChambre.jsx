@@ -10,7 +10,7 @@ export default function CarteChambre({ chambre: c, catalogue, avecDates, unite, 
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:shadow-lg">
       <button type="button" onClick={onDetails} className="relative block h-48 w-full overflow-hidden bg-slate-200" aria-label={`Voir les détails : ${c.nom}`}>
-        <Vignette chambre={c} vue={vuesDe(c)[0]} />
+        <Vignette chambre={c} vue={vuesDe(c)[0]} mini />
         {avecDates && (
           <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${c.disponible ? "bg-emerald-500 text-white" : "bg-rose-600 text-white"}`}>
             {c.disponible ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}{c.disponible ? "Disponible" : "Complet"}

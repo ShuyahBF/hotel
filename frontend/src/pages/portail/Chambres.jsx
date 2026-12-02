@@ -107,7 +107,7 @@ export default function Chambres() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtrees.map((c) => (
             <article key={c.id} className={`overflow-hidden rounded-xl border bg-white shadow-sm ${c.actif ? "" : "opacity-60"}`}>
-              <button onClick={() => setDetail(c)} className="block h-44 w-full" aria-label={`Voir ${c.nom}`}><Vignette chambre={c} vue={vuesDe(c)[0]} /></button>
+              <button onClick={() => setDetail(c)} className="block h-44 w-full" aria-label={`Voir ${c.nom}`}><Vignette chambre={c} vue={vuesDe(c)[0]} mini /></button>
               <div className="space-y-2 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0"><h3 className="truncate font-display font-semibold text-nuit"><span className="text-brand">{c.numero}</span> · {c.nom}</h3>

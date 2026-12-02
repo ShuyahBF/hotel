@@ -267,3 +267,24 @@ def test_suppression_donnees_test_conserve_les_reelles(client, super_h, donnees)
     assert client.post("/api/auth/connexion", json={"email": "salif.ouedraogo@hotel-demo.test", "mot_de_passe": mdp}).status_code == 401
     # On peut en générer de nouvelles
     assert client.post("/api/admin/donnees-test/generer", headers=super_h).status_code == 200
+
+
+def test_photo_chambre_stockee_dans_mongodb(client, super_h):
+    """Une photo envoyée est réduite, stockée dans MongoDB, servie avec sa miniature et un cache d'un an."""
+    import io
+    from PIL import Image
+    ch = client.post("/api/chambres", headers=super_h, json={"numero": "T-PH", "nom": "Test photo", "tarif_nuit": 10000}).json()
+    buf = io.BytesIO()
+    Image.new("RGB", (3000, 2000), (200, 120, 40)).save(buf, "PNG")
+    r = client.post(f"/api/chambres/{ch['id']}/photos", headers=super_h, files={"fichier": ("grande.png", buf.getvalue(), "image/png")})
+    assert r.status_code == 200, r.text
+    url = r.json()["photos"][0]
+    assert url.startswith("/uploads/") and url.endswith(".jpg")
+    grande, mini = client.get(url), client.get(url + "?v=mini")
+    assert grande.status_code == 200 and grande.headers["content-type"] == "image/jpeg"
+    assert "immutable" in grande.headers["cache-control"]
+    assert Image.open(io.BytesIO(grande.content)).size[0] == 1280 and Image.open(io.BytesIO(mini.content)).size[0] == 480
+    assert len(mini.content) < len(grande.content) < 200_000
+    # Suppression de la photo : le fichier disparaît aussi
+    assert client.delete(f"/api/chambres/{ch['id']}/photos/0", headers=super_h).status_code == 200
+    assert client.get(url).status_code == 404

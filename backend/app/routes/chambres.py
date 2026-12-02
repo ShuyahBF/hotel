@@ -4,7 +4,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from .. import db, fichiers, tarifs
+from .. import cache, db, fichiers, tarifs
 from ..security import exiger
 from ..serial import s_chambre
 
@@ -111,6 +111,7 @@ def creer(corps: ChambreIn, u: dict = Depends(exiger("chambres", True))):
     doc = _donnees(corps)
     doc.update({"statut": "libre", "photos": [], "style": db.compter("chambres"), "is_test": False})
     c = db.inserer("chambres", doc)
+    cache.vider("public")
     return _avec_sejour(c)
 
 
@@ -124,6 +125,7 @@ def modifier(cid: int, corps: ChambreIn, u: dict = Depends(exiger("chambres", Tr
         raise HTTPException(409, "Ce numéro de chambre existe déjà.")
     champs = _donnees(corps)
     db.maj("chambres", cid, champs)
+    cache.vider("public")
     c.update(champs)
     return _avec_sejour(c)
 
@@ -143,6 +145,7 @@ def changer_statut(cid: int, corps: StatutIn, u: dict = Depends(exiger("services
     if db.existe("reservations", {"chambre_id": cid, "statut": "arrivee"}):
         raise HTTPException(409, "Un client séjourne dans cette chambre : faites d'abord son départ.")
     db.maj("chambres", cid, {"statut": corps.statut})
+    cache.vider("public")
     c["statut"] = corps.statut
     return _avec_sejour(c)
 
@@ -156,6 +159,7 @@ async def ajouter_photo(cid: int, fichier: UploadFile = File(...), u: dict = Dep
     f = await fichiers.enregistrer(fichier, fichiers.IMAGES)
     c["photos"] = [*(c.get("photos") or []), f["url"]]
     db.maj("chambres", cid, {"photos": c["photos"]})
+    cache.vider("public")
     return _avec_sejour(c)
 
 
@@ -166,7 +170,8 @@ def retirer_photo(cid: int, index: int, u: dict = Depends(exiger("chambres", Tru
     if not c or index < 0 or index >= len(c.get("photos") or []):
         raise HTTPException(404, "Photo introuvable.")
     photos = list(c["photos"])
-    photos.pop(index)
+    fichiers.supprimer(photos.pop(index))
+    cache.vider("public")
     db.maj("chambres", cid, {"photos": photos})
     c["photos"] = photos
     return _avec_sejour(c)
