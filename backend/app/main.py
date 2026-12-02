@@ -4,6 +4,7 @@ import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -35,10 +36,19 @@ for module in (auth, public, chambres, clients, reservations, factures, paiement
 app.mount("/uploads", StaticFiles(directory=config.UPLOADS_DIR), name="uploads")
 
 
+# Compression gzip des réponses (JSON de l'API, fichiers du site) : 3 à 5 fois moins de données à transférer
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
+
 @app.middleware("http")
 async def en_tetes_securite(request, call_next):
-    """En-têtes de sécurité de base sur toutes les réponses."""
+    """En-têtes de sécurité de base sur toutes les réponses, et cache navigateur du site compilé."""
     rep = await call_next(request)
+    # Fichiers du dossier /assets : leur nom change à chaque compilation, le navigateur peut les garder 1 an
+    if request.url.path.startswith("/assets/"):
+        rep.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+    elif request.url.path.startswith("/uploads/"):
+        rep.headers.setdefault("Cache-Control", "public, max-age=86400")
     rep.headers.setdefault("X-Content-Type-Options", "nosniff")
     rep.headers.setdefault("Referrer-Policy", "same-origin")
     rep.headers.setdefault("X-Frame-Options", "SAMEORIGIN")

@@ -1,6 +1,9 @@
 // Pastille d'état : texte + pictogramme + couleur (jamais la couleur seule). `table` = un dictionnaire de constantes.js
 import React from "react";
-import * as Icones from "lucide-react";
+import { Ban, BedDouble, CalendarCheck, CheckCircle2, Circle, CircleDollarSign, Clock, FileText, ListTodo, Loader, LogOut, Receipt, Sparkles, Undo2, UserX, Wrench, XCircle } from "lucide-react";
+
+// Icônes disponibles pour les pastilles d'état (seules celles-ci sont embarquées dans le site)
+const Icones = { Ban, BedDouble, CalendarCheck, CheckCircle2, Circle, CircleDollarSign, Clock, FileText, ListTodo, Loader, LogOut, Receipt, Sparkles, Undo2, UserX, Wrench, XCircle };
 
 export default function Etat({ table, valeur, className = "" }) {
   const e = table[valeur] || { libelle: valeur || "—", classe: "bg-slate-100 text-slate-700 ring-slate-300", icone: "Circle" };

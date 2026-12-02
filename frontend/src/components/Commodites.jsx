@@ -1,13 +1,22 @@
 // Pictogrammes des commodités (nom d'icône lucide envoyé par le serveur) et liste des commodités d'une chambre.
 import React from "react";
-import * as Icones from "lucide-react";
+import {
+  Accessibility, Archive, ArrowUpDown, Ban, Bath, BellRing, Briefcase, Car, Check, Coffee, ConciergeBell, CookingPot, Croissant, Dumbbell, Fan, Flame,
+  Lock, Microwave, Mountain, Phone, Plane, Plug, Refrigerator, Satellite, Shield, ShieldCheck, Shirt, ShowerHead, Snowflake, Sofa, Sparkles, Sun, Tv,
+  WashingMachine, Waves, Wifi, Wind, Wine, Zap,
+} from "lucide-react";
 
-// Correspondance nom d'icône (kebab-case) → composant lucide ; icône par défaut = coche
-const pascal = (s) => s.split("-").map((x) => x[0].toUpperCase() + x.slice(1)).join("");
-const ALIAS = { fan: "Fan", satellite: "Satellite", refrigerator: "Refrigerator", "cooking-pot": "CookingPot", microwave: "Microwave", croissant: "Croissant", "bell-ring": "BellRing", "shower-head": "ShowerHead", iron: "Shirt", "washing-machine": "WashingMachine", archive: "Archive", sofa: "Sofa", sun: "Sun", mountain: "Mountain", "arrow-up-down": "ArrowUpDown", "concierge-bell": "ConciergeBell", plane: "Plane", waves: "Waves", dumbbell: "Dumbbell", accessibility: "Accessibility", wine: "Wine", coffee: "Coffee" };
+// Nom d'icône envoyé par le serveur (kebab-case) → composant. Seules ces icônes sont embarquées dans le site ; icône par défaut : coche.
+const ICONES = {
+  accessibility: Accessibility, archive: Archive, "arrow-up-down": ArrowUpDown, ban: Ban, bath: Bath, "bell-ring": BellRing, briefcase: Briefcase,
+  car: Car, check: Check, coffee: Coffee, "concierge-bell": ConciergeBell, "cooking-pot": CookingPot, croissant: Croissant, dumbbell: Dumbbell, fan: Fan,
+  flame: Flame, iron: Shirt, lock: Lock, microwave: Microwave, mountain: Mountain, phone: Phone, plane: Plane, plug: Plug, refrigerator: Refrigerator,
+  satellite: Satellite, shield: Shield, "shield-check": ShieldCheck, shirt: Shirt, "shower-head": ShowerHead, snowflake: Snowflake, sofa: Sofa,
+  sparkles: Sparkles, sun: Sun, tv: Tv, "washing-machine": WashingMachine, waves: Waves, wifi: Wifi, wind: Wind, wine: Wine, zap: Zap,
+};
 
 export function IconeCommodite({ nom, className = "h-4 w-4" }) {
-  const C = Icones[ALIAS[nom] || pascal(nom || "check")] || Icones.Check;
+  const C = ICONES[nom] || Check;
   return <C className={className} aria-hidden="true" />;
 }
 
