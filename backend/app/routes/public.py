@@ -2,6 +2,7 @@
 paiement de l'acompte, consultation d'une réservation, chat visiteur (MongoDB).
 
 Aucune donnée personnelle d'un autre client n'est jamais renvoyée ; chaque action sensible est limitée en fréquence."""
+import os
 import re
 import secrets
 from datetime import date, datetime, timedelta
@@ -10,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import lot
-from .. import cache, config, db, reglages, security, tarifs
+from .. import cache, config, db, pawapay, reglages, security, tarifs
 from ..serial import iso, paye_reservation, s_chambre
 from .clients import prochain_code
 from .reservations import _pret, nouveau_code
@@ -40,6 +41,7 @@ def _hotel_complet() -> dict:
                        for c in commodites],
         "modes_paiement": [{"code": m, "libelle": MODES_LIBELLES.get(m, m)} for m in modes],
         "paiement_simulation": config.PAIEMENT_FOURNISSEUR == "simulation",
+        "paiement_fournisseur": "pawapay" if pawapay.actif() else "simulation",
         "nb_chambres": db.compter("chambres", {"actif": True}),
         "version": lot.VERSION, "deploye_le": lot.DEPLOYE_LE,
     }
@@ -208,13 +210,24 @@ class PaiementPublic(BaseModel):
 
 @router.post("/reservations/{code}/paiement")
 def payer(code: str, corps: PaiementPublic, request: Request):
-    """Paiement de l'acompte en ligne (MODE DÉMONSTRATION : aucun argent n'est débité). Confirme la réservation.
-
-    Un fournisseur réel (PawaPay, Orange Money…) se branche ici en remplaçant `_debiter` ; le reste ne change pas."""
+    """Paiement de l'acompte en ligne. PawaPay (si configuré) : renvoie l'adresse de la PAGE DE PAIEMENT hébergée par PawaPay, le paiement
+    n'est créé qu'à la confirmation de l'opérateur (rappel ou relecture). Sinon : MODE DÉMONSTRATION, aucun argent n'est débité."""
     security.limiter(request, "payer", maxi=10, fenetre=600)
     r = _verifier(code, corps.verification)
     if r["statut"] not in ("en_attente", "confirmee"):
         raise HTTPException(409, "Cette réservation n'accepte plus de paiement.")
+    if pawapay.actif():
+        resume = _resume(r)
+        montant = corps.montant or resume["acompte_restant"] or resume["solde"]
+        if montant <= 0 or montant > resume["solde"]:
+            raise HTTPException(400, "Montant invalide (il dépasse le solde du séjour ou il n'y a rien à payer).")
+        base = os.getenv("PUBLIC_BASE_URL") or str(request.base_url).rstrip("/")
+        client = db.get("clients", r["client_id"]) or {}
+        try:
+            page = pawapay.creer_page(r, montant, f"{base}/ma-reservation/{r['code']}?depositId={{id}}", corps.numero or client.get("telephone"))
+        except RuntimeError as e:
+            raise HTTPException(502, str(e))
+        return {"fournisseur": "pawapay", "redirect_url": page["redirect_url"], "deposit_id": page["deposit_id"], "montant": montant}
     if corps.mode not in (reglages.lire("paiement_modes_en_ligne") or []):
         raise HTTPException(400, "Mode de paiement non proposé.")
     resume = _resume(r)
@@ -230,6 +243,19 @@ def payer(code: str, corps: PaiementPublic, request: Request):
         db.maj("reservations", r["id"], {"statut": "confirmee"})
         r["statut"] = "confirmee"
     return {**_resume(r), "reference": ref, "montant_paye": montant}
+
+
+@router.get("/paiements/{deposit_id}")
+def etat_paiement(deposit_id: str, verification: str, request: Request):
+    """État d'un paiement PawaPay au retour du client sur le site (relit le dépôt chez PawaPay si le rappel n'est pas encore arrivé)."""
+    security.limiter(request, "etat_paiement", maxi=60, fenetre=600)
+    depot = db.get("depots_pawapay", deposit_id)
+    if not depot:
+        raise HTTPException(404, "Paiement introuvable.")
+    r = _verifier(db.get("reservations", depot["reservation_id"])["code"], verification)
+    depot = pawapay.relire(deposit_id) or depot
+    r = db.get("reservations", r["id"])
+    return {"statut": depot["statut"], "message": depot.get("message"), "reservation": _resume(r)}
 
 
 def _debiter(mode: str, numero: str, montant: int) -> str:

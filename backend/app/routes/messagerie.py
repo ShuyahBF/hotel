@@ -4,14 +4,15 @@ blocage, groupes, export CSV, fichiers joints, compteurs de notifications du men
 Les listes sont calculées EN LOT (pas de requête par ligne) : non-lus par agrégation, derniers messages en une requête."""
 import csv
 import io
+import os
 import re
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import db, fichiers, reglages
+from .. import whatsapp, db, fichiers, reglages
 from ..anonymisation import nom_client
 from ..db import Cache, s2d
 from ..security import DIRECTION, exiger, utilisateur_courant, voit_identites
@@ -48,14 +49,23 @@ def _acces_conv(c: dict, u: dict) -> None:
         raise HTTPException(403, "Ce canal n'est pas accessible à votre rôle.")
 
 
-def poster(conv: dict, u: dict | None, m: MessageIn, test: bool = False, transfere: bool = False) -> dict:
-    """Crée un message sortant (envoyé par le personnel). Un contact bloqué ne reçoit plus rien."""
+def poster(conv: dict, u: dict | None, m: MessageIn, test: bool = False, transfere: bool = False, base_url: str = "") -> dict:
+    """Crée un message sortant (envoyé par le personnel). Un contact bloqué ne reçoit plus rien.
+
+    Si WhatsApp est configuré et que le contact a un numéro, le message PART par WhatsApp : texte libre ou pièce jointe seulement dans la
+    FENÊTRE DE 24 h (le client a écrit dans les 24 dernières heures) ; sinon refus clair (409) : il faut un modèle approuvé par Meta.
+    Un refus de WhatsApp après l'envoi est gardé dans le message (statut « échec » + raison), comme dans SAWALI."""
     if conv.get("bloque"):
         raise HTTPException(409, "Ce contact est bloqué : déblocage nécessaire avant tout envoi.")
     if not m.corps.strip() and not m.media_url:
         raise HTTPException(400, "Écrivez un message ou joignez un fichier.")
     if m.media_url and not m.media_url.startswith("/uploads/"):
         raise HTTPException(400, "Pièce jointe invalide.")
+    client = db.get("clients", conv["client_id"]) if conv.get("client_id") else None
+    par_wa = (not test) and whatsapp.canal_whatsapp(conv, client)
+    if par_wa and not whatsapp.fenetre(conv)[0]:
+        raise HTTPException(409, "Fenêtre WhatsApp de 24 h fermée : le client n'a pas écrit depuis plus de 24 h. "
+                                 "Envoyez un modèle approuvé par Meta (bouton « Modèle WhatsApp »).")
     maintenant = db.maintenant()
     msg = db.inserer("messages", {
         "conversation_id": conv["id"], "direction": "sortant", "auteur_id": u["id"] if u else None, "corps": m.corps.strip(),
@@ -63,7 +73,23 @@ def poster(conv: dict, u: dict | None, m: MessageIn, test: bool = False, transfe
         "modele": m.modele, "transfere": transfere, "envoye_at": maintenant,
         # Canal d'équipe : le message est « distribué » à l'équipe immédiatement
         "distribue_at": maintenant if conv["type"] == "equipe" else None, "lu_at": None, "echec_at": None, "is_test": test})
-    db.maj("conversations", conv["id"], {"dernier_message_at": maintenant})
+    champs_conv = {"dernier_message_at": maintenant}
+    if par_wa:
+        tel = whatsapp.telephone_de(conv, client)
+        champs_conv.update(canal="whatsapp", whatsapp_telephone=tel)
+        try:
+            citation = db.get("messages", m.reponse_a_id) if m.reponse_a_id else None
+            if m.media_url:
+                base = base_url or os.getenv("PUBLIC_BASE_URL", "")
+                wa_id = whatsapp.envoyer_media(tel, m.media_type or "document", base.rstrip("/") + m.media_url, m.corps.strip(), m.media_nom)
+            else:
+                wa_id = whatsapp.envoyer_texte(tel, m.corps.strip(), (citation or {}).get("wa_message_id"))
+            db.maj("messages", msg["id"], {"wa_message_id": wa_id})
+            msg["wa_message_id"] = wa_id
+        except whatsapp.ErreurWhatsApp as e:
+            db.maj("messages", msg["id"], {"echec_at": db.maintenant(), "erreur": str(e)})
+            msg.update(echec_at=db.maintenant(), erreur=str(e))
+    db.maj("conversations", conv["id"], champs_conv)
     conv["dernier_message_at"] = maintenant
     return msg
 
@@ -108,6 +134,14 @@ def _statuts_clients(client_ids: list[int]) -> dict:
     return res
 
 
+def _infos_whatsapp(c: dict, client: dict | None) -> dict | None:
+    """État WhatsApp d'une conversation (None si elle ne passe pas par WhatsApp) : fenêtre de 24 h ouverte ou fermée et son expiration."""
+    if not whatsapp.canal_whatsapp(c, client):
+        return None
+    ouverte, fin = whatsapp.fenetre(c)
+    return {"actif": True, "fenetre_ouverte": ouverte, "fenetre_expire_le": iso(fin)}
+
+
 def _contacts_de(convs: list[dict], u: dict, cache: Cache | None = None) -> list[dict]:
     """Lignes de la liste des contacts (dernier message, non lus, groupes, canal) pour plusieurs conversations."""
     cache = cache or Cache()
@@ -128,6 +162,7 @@ def _contacts_de(convs: list[dict], u: dict, cache: Cache | None = None) -> list
             "dernier_direction": dernier["direction"] if dernier else None,
             "dernier_message_at": iso(dernier["envoye_at"]) if dernier else iso(c.get("cree_le")),
             "alerte_gerant": c.get("alerte_gerant", True),
+            "whatsapp": _infos_whatsapp(c, cl),
         })
     return res
 
@@ -232,14 +267,55 @@ def messages(cid: int, apres: int = 0, lire: bool = True, u: dict = Depends(exig
 
 
 @router.post("/messagerie/conversations/{cid}/messages")
-def envoyer(cid: int, corps: MessageIn, u: dict = Depends(exiger("messagerie", True))):
+def envoyer(cid: int, corps: MessageIn, request: Request, u: dict = Depends(exiger("messagerie", True))):
     """Envoie un message (texte, pièce jointe, réponse à un message, modèle)."""
     c = _conv(cid, u)
     client = db.get("clients", c["client_id"]) if c.get("client_id") else None
     # Les variables restantes ({{nom}}…) sont résolues ici, côté serveur : un rôle anonymisé n'a jamais vu le nom
     corps.corps = rendre_modele(corps.corps, client)
-    m = poster(c, u, corps)
+    m = poster(c, u, corps, base_url=str(request.base_url).rstrip("/"))
     return s_message(m, u, c)
+
+
+class ModeleWhatsApp(BaseModel):
+    nom: str
+    langue: str
+    variables: list[str] = []
+
+
+def _modele_whatsapp(c: dict, client: dict | None, u: dict, nom: str, langue: str, variables: list[str]) -> dict:
+    """Envoie un modèle Meta à la conversation et enregistre le message (statut « échec » + raison si WhatsApp refuse). Lève HTTPException si le modèle est invalide."""
+    modele = next((m for m in whatsapp.modeles_approuves() if m["nom"] == nom and m["langue"] == langue), None)
+    if not modele:
+        raise HTTPException(404, "Modèle introuvable ou non approuvé par Meta.")
+    if len(variables) < modele["nb_variables"] or any(not v.strip() for v in variables[: modele["nb_variables"]]):
+        raise HTTPException(400, f"Ce modèle attend {modele['nb_variables']} variable(s) : remplissez-les toutes.")
+    variables = variables[: modele["nb_variables"]]
+    tel = whatsapp.telephone_de(c, client)
+    maintenant = db.maintenant()
+    msg = db.inserer("messages", {"conversation_id": c["id"], "direction": "sortant", "auteur_id": u["id"], "corps": whatsapp.rendre_modele(modele, variables),
+                                  "media_url": "", "media_type": "", "media_nom": "", "reponse_a_id": None, "modele": f"WhatsApp : {modele['nom']}",
+                                  "transfere": False, "envoye_at": maintenant, "distribue_at": None, "lu_at": None, "echec_at": None, "is_test": False})
+    try:
+        wa_id = whatsapp.envoyer_modele(tel, modele["nom"], modele["langue"], variables)
+        db.maj("messages", msg["id"], {"wa_message_id": wa_id})
+    except whatsapp.ErreurWhatsApp as e:
+        db.maj("messages", msg["id"], {"echec_at": db.maintenant(), "erreur": str(e)})
+        msg.update(echec_at=db.maintenant(), erreur=str(e))
+    db.maj("conversations", c["id"], {"dernier_message_at": maintenant, "canal": "whatsapp", "whatsapp_telephone": tel})
+    return msg
+
+
+@router.post("/messagerie/conversations/{cid}/modele-whatsapp")
+def envoyer_modele_whatsapp(cid: int, corps: ModeleWhatsApp, u: dict = Depends(exiger("messagerie", True))):
+    """Envoie un MODÈLE approuvé par Meta (seul message autorisé hors fenêtre de 24 h) ; les variables remplacent {{1}}, {{2}}…"""
+    c = _conv(cid, u)
+    if c.get("bloque"):
+        raise HTTPException(409, "Ce contact est bloqué : déblocage nécessaire avant tout envoi.")
+    client = db.get("clients", c["client_id"]) if c.get("client_id") else None
+    if not whatsapp.canal_whatsapp(c, client):
+        raise HTTPException(409, "Cette conversation ne passe pas par WhatsApp (WhatsApp non configuré ou numéro manquant).")
+    return s_message(_modele_whatsapp(c, client, u, corps.nom, corps.langue, corps.variables), u, c)
 
 
 class TransfertIn(BaseModel):
@@ -380,18 +456,22 @@ class EnvoiGroupe(BaseModel):
     client_ids: list[int] = Field(min_length=1, max_length=300)
     modele_id: int | None = None
     corps: str = ""
+    # Modèle approuvé par Meta (WhatsApp) : seul moyen d'écrire hors fenêtre de 24 h ; les variables peuvent contenir {{nom}}, {{code}}…
+    whatsapp: ModeleWhatsApp | None = None
 
 
 @router.post("/messagerie/envoi-groupe")
 def envoi_groupe(corps: EnvoiGroupe, u: dict = Depends(exiger("messagerie", True))):
-    """Envoie un modèle (ou un texte) à plusieurs clients ; chacun reçoit un message personnalisé. Les contacts bloqués sont ignorés."""
+    """Envoie un modèle (ou un texte) à plusieurs clients ; chacun reçoit un message personnalisé. Les contacts bloqués sont ignorés.
+    Contact WhatsApp : le texte libre n'est envoyé que si sa fenêtre de 24 h est ouverte (sinon compté dans « fenetre_fermee ») ;
+    avec un modèle Meta (`whatsapp`), seuls les contacts joignables par WhatsApp le reçoivent (les autres : « sans_whatsapp »)."""
     if u["role"] not in ROLES_ENVOI_GROUPE:
         raise HTTPException(403, "Envoi groupé réservé à la direction, la réception et la vente.")
     modele = db.get("modeles_messages", corps.modele_id) if corps.modele_id else None
     base = modele["corps"] if modele else corps.corps.strip()
-    if not base:
+    if not base and not corps.whatsapp:
         raise HTTPException(400, "Choisissez un modèle ou écrivez un message.")
-    envoyes, ignores = 0, 0
+    envoyes = ignores = fenetre_fermee = sans_whatsapp = 0
     for cid in dict.fromkeys(corps.client_ids):
         cl = db.get("clients", cid)
         if not cl:
@@ -402,9 +482,20 @@ def envoi_groupe(corps: EnvoiGroupe, u: dict = Depends(exiger("messagerie", True
         if c.get("bloque"):
             ignores += 1
             continue
-        poster(c, u, MessageIn(corps=rendre_modele(base, cl), modele=modele["nom"] if modele else ""))
+        par_wa = whatsapp.canal_whatsapp(c, cl)
+        if corps.whatsapp:
+            if not par_wa:
+                sans_whatsapp += 1
+                continue
+            variables = [rendre_modele(v, cl) for v in corps.whatsapp.variables]
+            _modele_whatsapp(c, cl, u, corps.whatsapp.nom, corps.whatsapp.langue, variables)
+        else:
+            if par_wa and not whatsapp.fenetre(c)[0]:
+                fenetre_fermee += 1
+                continue
+            poster(c, u, MessageIn(corps=rendre_modele(base, cl), modele=modele["nom"] if modele else ""))
         envoyes += 1
-    return {"envoyes": envoyes, "ignores": ignores}
+    return {"envoyes": envoyes, "ignores": ignores, "fenetre_fermee": fenetre_fermee, "sans_whatsapp": sans_whatsapp}
 
 
 # ------------------------------------------------------------------ fichiers, export, compteurs

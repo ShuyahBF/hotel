@@ -40,7 +40,7 @@ class MotifIn(BaseModel):
     motif: str = ""
 
 
-MODES = ("especes", "orange_money", "moov_money", "wave", "carte", "virement", "cheque")
+MODES = ("especes", "orange_money", "moov_money", "wave", "mobile_money", "carte", "virement", "cheque")
 
 
 def nouveau_code() -> str:

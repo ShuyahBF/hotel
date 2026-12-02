@@ -15,4 +15,4 @@ COPY --from=site /site/dist ./frontend/dist
 ENV HOTEL_DATA_DIR=/tmp/hotel PYTHONUNBUFFERED=1
 WORKDIR /app/backend
 # Render fournit le port dans la variable PORT
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=*"]
