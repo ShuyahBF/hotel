@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import lot
-from .. import config, db, reglages, security, tarifs
+from .. import cache, config, db, reglages, security, tarifs
 from ..serial import iso, paye_reservation, s_chambre
 from .clients import prochain_code
 from .reservations import _pret, nouveau_code
@@ -27,7 +27,11 @@ def _hotel() -> dict:
 
 @router.get("/hotel")
 def hotel():
-    """Informations de l'établissement, catalogue des commodités, modes de paiement en ligne et version."""
+    """Informations de l'établissement, catalogue des commodités, modes de paiement en ligne et version (mémorisé 30 s)."""
+    return cache.memo("public_hotel", 30, _hotel_complet)
+
+
+def _hotel_complet() -> dict:
     modes = reglages.lire("paiement_modes_en_ligne") or []
     commodites = db.liste("commodites", None, [("categorie", db.ASC), ("libelle", db.ASC)])
     return {
@@ -71,7 +75,12 @@ def chambres(arrivee: date | None = None, depart: date | None = None, type_sejou
         f["capacite"] = {"$gte": personnes}
     if meuble is not None:
         f["meuble"] = meuble
-    return [_public(c, arrivee, depart, type_sejour, libres) for c in db.liste("chambres", f, [("tarif_nuit", db.ASC), ("_id", db.ASC)])]
+    def calcul():
+        return [_public(c, arrivee, depart, type_sejour, libres) for c in db.liste("chambres", f, [("tarif_nuit", db.ASC), ("_id", db.ASC)])]
+    if libres is None:
+        # Catalogue sans dates : mémorisé 30 s (les disponibilités, elles, sont toujours calculées en direct)
+        return cache.memo(f"public_chambres:{type}:{personnes}:{meuble}", 30, calcul)
+    return calcul()
 
 
 @router.get("/chambres/{cid}")

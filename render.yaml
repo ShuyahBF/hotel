@@ -5,10 +5,11 @@
 # (règle : modifier backend/lot.py à CHAQUE déploiement, ce qui force aussi le redéploiement).
 services:
   - type: web
-    name: hotel-sng
+    name: hotel-sng-eu
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: starter
+    region: frankfurt             # Francfort : beaucoup plus proche de l'Afrique de l'Ouest et de MongoDB (comme SAWALI)
     healthCheckPath: /api/sante
     disk:
       name: hotel-fichiers
