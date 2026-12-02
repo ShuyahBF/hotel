@@ -121,7 +121,7 @@ export default function FormChambre({ chambre, catalogue, peutCatalogue, onFerme
             <div className="flex flex-wrap gap-2">
               {photos.map((u, i) => (
                 <div key={u} className="relative h-20 w-28 overflow-hidden rounded-lg ring-1 ring-slate-300">
-                  <Vignette chambre={chambre} vue={{ type: "photo", url: u }} />
+                  <Vignette chambre={chambre} vue={{ type: "photo", url: u }} mini />
                   <button type="button" onClick={() => retirerPhoto(i)} title="Supprimer cette photo" aria-label="Supprimer cette photo" className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-rose-600 text-white"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               ))}

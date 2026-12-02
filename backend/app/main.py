@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db, donnees_test, seed_base
@@ -32,8 +32,17 @@ for module in (auth, public, chambres, clients, reservations, factures, paiement
                stats, parametres, admin_test):
     app.include_router(module.router)
 
-# Fichiers envoyés (photos, pièces jointes) : types contrôlés à l'envoi
-app.mount("/uploads", StaticFiles(directory=config.UPLOADS_DIR), name="uploads")
+@app.get("/uploads/{nom}", include_in_schema=False)
+def fichier_envoye(nom: str, v: str = ""):
+    """Fichier envoyé (photo, pièce jointe) lu dans MongoDB. `?v=mini` = miniature légère des photos.
+    Les noms sont aléatoires et ne changent jamais : le navigateur garde le fichier un an."""
+    doc = db.col("fichiers").find_one({"_id": nom})
+    if not doc:
+        raise HTTPException(404, "Fichier introuvable.")
+    contenu = doc.get("mini") if v == "mini" and doc.get("mini") else doc["contenu"]
+    return Response(bytes(contenu), media_type=doc.get("type_mime", "application/octet-stream"),
+                    headers={"Cache-Control": "public, max-age=31536000, immutable",
+                             "Content-Disposition": f'inline; filename="{nom}"'})
 
 
 # Compression gzip des réponses (JSON de l'API, fichiers du site) : 3 à 5 fois moins de données à transférer
@@ -47,8 +56,7 @@ async def en_tetes_securite(request, call_next):
     # Fichiers du dossier /assets : leur nom change à chaque compilation, le navigateur peut les garder 1 an
     if request.url.path.startswith("/assets/"):
         rep.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
-    elif request.url.path.startswith("/uploads/"):
-        rep.headers.setdefault("Cache-Control", "public, max-age=86400")
+
     rep.headers.setdefault("X-Content-Type-Options", "nosniff")
     rep.headers.setdefault("Referrer-Policy", "same-origin")
     rep.headers.setdefault("X-Frame-Options", "SAMEORIGIN")

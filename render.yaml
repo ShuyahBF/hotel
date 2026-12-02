@@ -11,10 +11,6 @@ services:
     plan: starter
     region: frankfurt             # Francfort : beaucoup plus proche de l'Afrique de l'Ouest et de MongoDB (comme SAWALI)
     healthCheckPath: /api/sante
-    disk:
-      name: hotel-fichiers
-      mountPath: /data          # photos de chambres et pièces jointes de la messagerie
-      sizeGB: 1
     envVars:
       - key: MONGO_URL           # même cluster MongoDB que SAWALI (valeur saisie dans Render, jamais dans le dépôt)
         sync: false

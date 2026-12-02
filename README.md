@@ -58,12 +58,12 @@ Développement du site avec rechargement : `npm run dev` (port 5173, appels /api
 | `HOTEL_SECRET_KEY` | Clé de signature des sessions (sinon générée dans `backend/data/secret.key`) |
 | `HOTEL_SUPERADMIN_PASSWORD` / `_EMAIL` | Super-administrateur créé au premier démarrage |
 | `HOTEL_SEED_TEST` | `1` (défaut) = données de test au premier démarrage ; `0` = base vide |
-| `HOTEL_DATA_DIR` | Dossier des fichiers envoyés (photos, pièces jointes) |
+| `HOTEL_DATA_DIR` | Dossier local (clé de signature de secours) ; les fichiers envoyés sont dans MongoDB |
 | `HOTEL_PAIEMENT_FOURNISSEUR` | `simulation` (défaut) : **aucun argent n'est débité** |
 
 ## Déploiement Render
 `render.yaml` + `Dockerfile` : un service web (site + serveur) (les données sont dans MongoDB). Saisir dans Render `MONGO_URL` (la même que SAWALI) et `HOTEL_SUPERADMIN_PASSWORD`
-(secret). Les fichiers envoyés sont sur un disque persistant monté sur `/data` (plan payant). À CHAQUE déploiement, mettre à jour `backend/lot.py`
+(secret). Aucun disque n'est nécessaire : les photos et pièces jointes sont gardées dans MongoDB (photos réduites à 1280 px, miniatures de 480 px pour les pages). À CHAQUE déploiement, mettre à jour `backend/lot.py`
 (version, lot, date) et ajouter la carte correspondante dans `backend/nouveautes.py` (règles 1, 2 et 5 du propriétaire).
 
 ## Paiement en ligne

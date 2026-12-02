@@ -3,12 +3,10 @@ import os
 import secrets
 from pathlib import Path
 
-# Dossier des données (fichiers envoyés, clé de signature)
+# Dossier local (clé de signature de secours seulement) : les fichiers envoyés sont dans MongoDB
 RACINE = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv("HOTEL_DATA_DIR", RACINE / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
-UPLOADS_DIR = DATA_DIR / "uploads"
-UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Base MongoDB : même variable MONGO_URL que SAWALI ; la base s'appelle « hotel-sng » (réglable par DB_NAME)
 MONGO_URL = os.getenv("MONGO_URL", "")
