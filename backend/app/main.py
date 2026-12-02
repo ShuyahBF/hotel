@@ -8,7 +8,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import config, db, donnees_test, seed_base
+from . import config, db, donnees_test, photos_demo, seed_base
 from .routes import (admin_test, auth, chambres, clients, factures, messagerie, paiements, parametres, personnel, public,
                      reservations, services, stats)
 
@@ -24,6 +24,7 @@ async def cycle_de_vie(_: FastAPI):
         mdp = "Demo" + secrets.token_urlsafe(7) + "5"
         donnees_test.generer(mdp)
         log.warning("=== Données de test générées. Mot de passe des comptes @hotel-demo.test : %s ===", mdp)
+    photos_demo.attacher_photos()  # photos des chambres de test déjà créées (une seule fois par chambre)
     yield
 
 

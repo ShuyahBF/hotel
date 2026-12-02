@@ -25,7 +25,7 @@ def s_chambre(c: dict) -> dict:
         "nb_pieces": c.get("nb_pieces", 1), "superficie": c.get("superficie", 20), "tarif_nuit": c.get("tarif_nuit", 0),
         "tarif_semaine": c.get("tarif_semaine", 0), "tarif_mois": c.get("tarif_mois", 0), "statut": c.get("statut", "libre"),
         "description": c.get("description", ""), "commodites": c.get("commodites") or [], "photos": c.get("photos") or [],
-        "style": c.get("style", 0), "actif": c.get("actif", True),
+        "style": c.get("style", 0), "actif": c.get("actif", True), "credits": c.get("credits_photos") or [],
     }
 
 

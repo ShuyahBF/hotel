@@ -12,7 +12,7 @@ import secrets
 import unicodedata
 from datetime import date, datetime, timedelta
 
-from . import db, reglages, security, tarifs
+from . import photos_demo, db, reglages, security, tarifs
 
 # Libellés des prestations (même texte que dans les factures)
 _TYPES_SERVICE = {"menage": "Ménage", "repassage": "Repassage", "minibar": "Inventaire mini-bar", "blanchisserie": "Blanchisserie",
@@ -583,6 +583,8 @@ def generer(mot_de_passe: str, auteur: dict | None = None) -> dict:
     db.inserer_plusieurs("plannings", plannings)
 
     db.inserer("audit", {"utilisateur_id": auteur["id"] if auteur else None, "action": "donnees_test_generees", "detail": "", "cree_le": maintenant})
+    # Photos libres de droits sur les chambres et appartements (voir photos_demo.py)
+    photos_demo.attacher_photos()
     return etat()
 
 
@@ -620,6 +622,7 @@ def supprimer() -> dict:
     db.supprimer("clients", {"is_test": True, "_id": {"$nin": list(utilises_cl)}})
     utilises_ch = set(db.col("reservations").distinct("chambre_id")) | set(db.col("services").distinct("chambre_id"))
     db.supprimer("chambres", {"is_test": True, "_id": {"$nin": list(utilises_ch)}})
+    db.supprimer("fichiers", {"is_test": True})  # photos de démonstration
     db.inserer("audit", {"utilisateur_id": None, "action": "donnees_test_supprimees", "detail": "", "cree_le": db.maintenant()})
     apres = etat()
     return {"supprimees": {k: avant[k] - apres[k] for k in avant}, "conservees": {k: v for k, v in apres.items() if v}}

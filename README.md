@@ -25,6 +25,9 @@ Pour tous les autres rôles (vendeur, caissier, comptable, réceptionniste, pers
 la recherche par nom est désactivée pour eux, sinon elle permettrait de deviner les identités).
 L'administrateur peut élargir la liste des rôles autorisés dans *Paramètres → Identités visibles*.
 
+## Photos
+Les chambres de test portent de vraies photos libres de droits (Wikimedia Commons, licences CC BY / CC BY-SA, crédits affichés sous chaque photo et dans `backend/app/photos_demo/CREDITS.md`). Pour votre vrai hôtel, envoyez vos propres photos depuis *Chambres et appartements* : elles remplacent celles de démonstration.
+
 ## Données de test
 Au tout premier démarrage, le site est rempli de données de démonstration (27 chambres et appartements, 84 clients, ~150 séjours, factures, paiements,
 prestations, conversations, personnel de 15 comptes `@hotel-demo.test`). **Seul le super-administrateur** peut les générer ou les supprimer

@@ -288,3 +288,13 @@ def test_photo_chambre_stockee_dans_mongodb(client, super_h):
     # Suppression de la photo : le fichier disparaît aussi
     assert client.delete(f"/api/chambres/{ch['id']}/photos/0", headers=super_h).status_code == 200
     assert client.get(url).status_code == 404
+
+
+def test_photos_libres_sur_les_chambres_de_test(client, super_h, donnees):
+    """Les chambres de test portent de vraies photos libres de droits, avec crédit ; la suppression des données de test les retire."""
+    chambres = {c["numero"]: c for c in client.get("/api/chambres", headers=super_h).json()}
+    ch = client.get(f"/api/public/chambres/{chambres['301']['id']}").json()
+    assert ch["photos"] and ch["credits"] and ch["credits"][0]["licence"].startswith("CC") and ch["credits"][0]["auteur"]
+    img = client.get(ch["photos"][0])
+    assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg" and len(img.content) > 50_000
+    assert client.get(ch["photos"][0] + "?v=mini").status_code == 200
