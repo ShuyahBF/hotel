@@ -1,6 +1,6 @@
-# Déploiement Render (Blueprint) : un service web Docker + une base PostgreSQL.
+# Déploiement Render (Blueprint) : un service web Docker ; les données sont dans MongoDB (base « hotel-sng »).
 # À CHAQUE déploiement : modifier backend/lot.py (version, lot, date) — cela force aussi le redéploiement.
-# Déploiement Render : un service web (Docker) + une base PostgreSQL.
+# Déploiement Render : un service web (Docker) ; données dans MongoDB (base hotel-sng).
 
 # (règle : modifier backend/lot.py à CHAQUE déploiement, ce qui force aussi le redéploiement).
 services:
@@ -15,8 +15,10 @@ services:
       mountPath: /data          # photos de chambres et pièces jointes de la messagerie
       sizeGB: 1
     envVars:
-      - key: DATABASE_URL
-        fromDatabase: { name: hotel-db, property: connectionString }
+      - key: MONGO_URL           # même cluster MongoDB que SAWALI (valeur saisie dans Render, jamais dans le dépôt)
+        sync: false
+      - key: DB_NAME             # nom de la base MongoDB de l'hôtel
+        value: hotel-sng
       - key: HOTEL_SECRET_KEY    # clé de signature des sessions : générée par Render, jamais dans le dépôt
         generateValue: true
       - key: HOTEL_SUPERADMIN_PASSWORD   # saisi par le propriétaire dans Render (mot de passe du super-administrateur)
@@ -28,6 +30,3 @@ services:
       - key: HOTEL_PAIEMENT_FOURNISSEUR
         value: simulation
 
-databases:
-  - name: hotel-db
-    plan: free

@@ -3,16 +3,15 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
 import lot
 from nouveautes import NOUVEAUTES
-from .. import reglages, security
+from .. import db, reglages, security
 from ..anonymisation import nom_personnel
-from ..db import get_db
-from ..models import ArticleMinibar, Audit, Chambre, Commodite, Utilisateur
+from ..db import Cache
 from ..security import ROLES, exiger
 from ..serial import iso
+from .auth import audit
 
 router = APIRouter(prefix="/api", tags=["parametres"])
 
@@ -24,13 +23,13 @@ MODES_EN_LIGNE = {"orange_money", "moov_money", "wave", "carte"}
 
 
 @router.get("/parametres")
-def lire(u: Utilisateur = Depends(exiger("parametres")), db: Session = Depends(get_db)):
+def lire(u: dict = Depends(exiger("parametres"))):
     """Tous les réglages (lecture pour tout le personnel)."""
-    return reglages.tout(db)
+    return reglages.tout()
 
 
 @router.put("/parametres")
-def ecrire(corps: dict, u: Utilisateur = Depends(exiger("parametres", True)), db: Session = Depends(get_db)):
+def ecrire(corps: dict, u: dict = Depends(exiger("parametres", True))):
     """Enregistre les réglages fournis après validation (administrateur / super-administrateur)."""
     for cle, val in corps.items():
         if cle in CHAMPS_TEXTE:
@@ -38,33 +37,32 @@ def ecrire(corps: dict, u: Utilisateur = Depends(exiger("parametres", True)), db
                 raise HTTPException(400, f"Valeur invalide pour « {cle} ».")
             if cle in ("heure_arrivee", "heure_depart") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", val):
                 raise HTTPException(400, "Heure au format HH:MM.")
-            reglages.ecrire(db, cle, val.strip())
+            reglages.ecrire(cle, val.strip())
         elif cle in CHAMPS_ENTIERS:
             lo, hi = CHAMPS_ENTIERS[cle]
             if not isinstance(val, int) or isinstance(val, bool) or not lo <= val <= hi:
                 raise HTTPException(400, f"« {cle} » doit être un entier entre {lo} et {hi}.")
-            reglages.ecrire(db, cle, val)
+            reglages.ecrire(cle, val)
         elif cle == "roles_identites_visibles":
             # Les rôles de la direction voient toujours les identités ; l'administrateur peut en ajouter d'autres
             if not isinstance(val, list) or any(r not in ROLES for r in val):
                 raise HTTPException(400, "Liste de rôles invalide.")
             val = sorted(set(val) | set(security.IDENTITES_PAR_DEFAUT))
-            reglages.ecrire(db, cle, val)
+            reglages.ecrire(cle, val)
             security.ROLES_IDENTITES.clear()
             security.ROLES_IDENTITES.update(val)
         elif cle == "paiement_modes_en_ligne":
             if not isinstance(val, list) or not val or any(m not in MODES_EN_LIGNE for m in val):
                 raise HTTPException(400, "Modes de paiement en ligne invalides.")
-            reglages.ecrire(db, cle, val)
+            reglages.ecrire(cle, val)
         else:
             raise HTTPException(400, f"Réglage inconnu : {cle}")
-    db.add(Audit(utilisateur_id=u.id, action="parametres_modifies", detail=", ".join(corps)[:250]))
-    db.commit()
-    return reglages.tout(db)
+    audit(u["id"], "parametres_modifies", ", ".join(corps)[:250])
+    return reglages.tout()
 
 
 @router.get("/parametres/nouveautes")
-def nouveautes(u: Utilisateur = Depends(exiger("parametres"))):
+def nouveautes(u: dict = Depends(exiger("parametres"))):
     """Carte « Nouveautés » : une entrée par lot déployé ; version et lot courants (règles 1, 2 et 5)."""
     return {"version": lot.VERSION, "lot": lot.LOT, "lot_libelle": lot.LOT_LIBELLE, "deploye_le": lot.DEPLOYE_LE,
             "nouveautes": sorted(NOUVEAUTES, key=lambda n: -n["lot"])}
@@ -79,35 +77,31 @@ class ArticleIn(BaseModel):
     actif: bool = True
 
 
-def _art(a: ArticleMinibar) -> dict:
-    return {"id": a.id, "nom": a.nom, "categorie": a.categorie, "prix": a.prix, "dotation": a.dotation, "actif": a.actif}
+def _art(a: dict) -> dict:
+    """Article du mini-bar tel que renvoyé par l'API."""
+    return {"id": a["id"], "nom": a["nom"], "categorie": a.get("categorie", ""), "prix": a.get("prix", 0),
+            "dotation": a.get("dotation", 0), "actif": a.get("actif", True)}
 
 
 @router.get("/minibar/articles")
-def articles(u: Utilisateur = Depends(exiger("parametres")), db: Session = Depends(get_db)):
+def articles(u: dict = Depends(exiger("parametres"))):
     """Catalogue du mini-bar (prix et dotation standard)."""
-    return [_art(a) for a in db.query(ArticleMinibar).order_by(ArticleMinibar.categorie, ArticleMinibar.nom)]
+    return [_art(a) for a in db.liste("articles_minibar", None, [("categorie", db.ASC), ("nom", db.ASC)])]
 
 
 @router.post("/minibar/articles")
-def creer_article(corps: ArticleIn, u: Utilisateur = Depends(exiger("parametres", True)), db: Session = Depends(get_db)):
+def creer_article(corps: ArticleIn, u: dict = Depends(exiger("parametres", True))):
     """Ajoute un article au mini-bar."""
-    a = ArticleMinibar(**corps.model_dump())
-    db.add(a)
-    db.commit()
-    return _art(a)
+    return _art(db.inserer("articles_minibar", corps.model_dump()))
 
 
 @router.put("/minibar/articles/{aid}")
-def modifier_article(aid: int, corps: ArticleIn, u: Utilisateur = Depends(exiger("parametres", True)), db: Session = Depends(get_db)):
+def modifier_article(aid: int, corps: ArticleIn, u: dict = Depends(exiger("parametres", True))):
     """Modifie un article (prix, dotation, actif)."""
-    a = db.get(ArticleMinibar, aid)
-    if not a:
+    if not db.get("articles_minibar", aid):
         raise HTTPException(404, "Article introuvable.")
-    for k, v in corps.model_dump().items():
-        setattr(a, k, v)
-    db.commit()
-    return _art(a)
+    db.maj("articles_minibar", aid, corps.model_dump())
+    return _art(db.get("articles_minibar", aid))
 
 
 # ------------------------------------------------------------------ commodités
@@ -118,38 +112,36 @@ class CommoditeIn(BaseModel):
 
 
 @router.post("/commodites")
-def creer_commodite(corps: CommoditeIn, u: Utilisateur = Depends(exiger("parametres", True)), db: Session = Depends(get_db)):
+def creer_commodite(corps: CommoditeIn, u: dict = Depends(exiger("parametres", True))):
     """Ajoute une commodité personnalisée au catalogue."""
     code = re.sub(r"[^a-z0-9]+", "_", corps.libelle.lower().encode("ascii", "ignore").decode()).strip("_")[:38] or "commodite"
-    if db.query(Commodite).filter(Commodite.code == code).first():
+    if db.existe("commodites", {"code": code}):
         raise HTTPException(409, "Cette commodité existe déjà.")
-    c = Commodite(code=code, libelle=corps.libelle, categorie=corps.categorie, icone=corps.icone[:40])
-    db.add(c)
-    db.commit()
-    return {"code": c.code, "libelle": c.libelle, "categorie": c.categorie, "icone": c.icone, "standard": False}
+    c = db.inserer("commodites", {"code": code, "libelle": corps.libelle, "categorie": corps.categorie,
+                                  "icone": corps.icone[:40], "standard": False})
+    return {"code": c["code"], "libelle": c["libelle"], "categorie": c["categorie"], "icone": c["icone"], "standard": False}
 
 
 @router.delete("/commodites/{code}")
-def supprimer_commodite(code: str, u: Utilisateur = Depends(exiger("parametres", True)), db: Session = Depends(get_db)):
+def supprimer_commodite(code: str, u: dict = Depends(exiger("parametres", True))):
     """Supprime une commodité (jamais la commodité standard) et la retire des chambres."""
-    c = db.query(Commodite).filter(Commodite.code == code).first()
+    c = db.un("commodites", {"code": code})
     if not c:
         raise HTTPException(404, "Commodité introuvable.")
-    if c.standard:
+    if c.get("standard"):
         raise HTTPException(409, "La ventilation est standard dans toutes les chambres : elle ne peut pas être supprimée.")
-    for ch in db.query(Chambre):
-        if code in (ch.commodites or []):
-            ch.commodites = [x for x in ch.commodites if x != code]
-    db.delete(c)
-    db.commit()
+    # Retire le code de la liste des commodités de chaque chambre qui l'avait
+    db.col("chambres").update_many({"commodites": code}, {"$pull": {"commodites": code}})
+    db.supprimer("commodites", {"_id": c["id"]})
     return {"ok": True}
 
 
 @router.get("/audit")
-def audit(limite: int = 200, u: Utilisateur = Depends(exiger("utilisateurs")), db: Session = Depends(get_db)):
+def audit_liste(limite: int = 200, u: dict = Depends(exiger("utilisateurs"))):
     """Journal des actions sensibles (identités anonymisées selon le rôle)."""
-    res = []
-    for a in db.query(Audit).order_by(Audit.id.desc()).limit(min(limite, 1000)):
-        res.append({"id": a.id, "quand": iso(a.cree_le), "action": a.action, "detail": a.detail,
-                    "agent": nom_personnel(db.get(Utilisateur, a.utilisateur_id), u) if a.utilisateur_id else None})
-    return res
+    lignes = db.liste("audit", None, [("_id", db.DESC)], min(limite, 1000))
+    cache = Cache()
+    cache.charger("utilisateurs", [a.get("utilisateur_id") for a in lignes])
+    return [{"id": a["id"], "quand": iso(a["cree_le"]), "action": a["action"], "detail": a.get("detail", ""),
+             "agent": nom_personnel(cache.get("utilisateurs", a.get("utilisateur_id")), u) if a.get("utilisateur_id") else None}
+            for a in lignes]

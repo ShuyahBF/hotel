@@ -53,7 +53,8 @@ Développement du site avec rechargement : `npm run dev` (port 5173, appels /api
 ## Variables d'environnement (aucun secret dans le dépôt)
 | Variable | Rôle |
 |---|---|
-| `DATABASE_URL` | Base PostgreSQL (Render). Sans elle : SQLite dans `backend/data/` |
+| `MONGO_URL` | Adresse du cluster MongoDB (la même que SAWALI) — obligatoire |
+| `DB_NAME` | Nom de la base (défaut `hotel-sng`) |
 | `HOTEL_SECRET_KEY` | Clé de signature des sessions (sinon générée dans `backend/data/secret.key`) |
 | `HOTEL_SUPERADMIN_PASSWORD` / `_EMAIL` | Super-administrateur créé au premier démarrage |
 | `HOTEL_SEED_TEST` | `1` (défaut) = données de test au premier démarrage ; `0` = base vide |
@@ -61,7 +62,7 @@ Développement du site avec rechargement : `npm run dev` (port 5173, appels /api
 | `HOTEL_PAIEMENT_FOURNISSEUR` | `simulation` (défaut) : **aucun argent n'est débité** |
 
 ## Déploiement Render
-`render.yaml` + `Dockerfile` : un service web (site + serveur) et une base PostgreSQL. Saisir dans Render `HOTEL_SUPERADMIN_PASSWORD`
+`render.yaml` + `Dockerfile` : un service web (site + serveur) (les données sont dans MongoDB). Saisir dans Render `MONGO_URL` (la même que SAWALI) et `HOTEL_SUPERADMIN_PASSWORD`
 (secret). Les fichiers envoyés sont sur un disque persistant monté sur `/data` (plan payant). À CHAQUE déploiement, mettre à jour `backend/lot.py`
 (version, lot, date) et ajouter la carte correspondante dans `backend/nouveautes.py` (règles 1, 2 et 5 du propriétaire).
 
@@ -70,14 +71,14 @@ Le fournisseur est une **simulation** (succès immédiat ; un numéro se termina
 Moov Money, Wave, PawaPay…) se branche dans une seule fonction : `_debiter` de `backend/app/routes/public.py`.
 
 ## À propos de la base de données (HFSQL)
-Le serveur utilise SQLAlchemy : SQLite en local, PostgreSQL en production. HFSQL (OLE DB `PCSoft.HFSQL`) n'est pas utilisable depuis un serveur
-Linux hébergé ; si vous voulez un jour relire ces données depuis WinDev, utilisez l'export PostgreSQL ou une vue ODBC sur la base de production.
+Les données sont dans MongoDB (pymongo) ; les tests utilisent une base simulée en mémoire (mongomock). HFSQL (OLE DB `PCSoft.HFSQL`) n'est pas utilisable depuis un serveur
+Linux hébergé ; si vous voulez un jour relire ces données depuis WinDev, exportez les collections MongoDB (mongoexport) ou utilisez un connecteur ODBC/REST.
 
 ## Tests
 ```bash
-cd hotel-management/backend && python -m pytest        # 21 tests : droits, anonymisation, réservation, arrivée / départ, facture, paiement, messagerie, données de test
+cd hotel-management/backend && python -m pytest        # 21 tests (MongoDB simulé en mémoire) : droits, anonymisation, réservation, arrivée / départ, facture, paiement, messagerie, données de test
 ```
 
 ## Structure
-`backend/app/` : `models.py` (tables), `routes/` (une API par domaine), `anonymisation.py`, `security.py` (rôles et droits), `tarifs.py` (prix, disponibilité),
-`donnees_test.py`, `seed_base.py`. `frontend/src/` : `pages/public/` (site), `pages/portail/` (personnel), `components/` (Modal, DataTable, Champs…), `lib/`.
+`backend/app/` : `db.py` (accès MongoDB), `routes/` (une API par domaine), `anonymisation.py`, `security.py` (rôles et droits), `tarifs.py` (prix, disponibilité),
+`donnees_test.py`, `seed_base.py`, `serial.py`. `frontend/src/` : `pages/public/` (site), `pages/portail/` (personnel), `components/` (Modal, DataTable, Champs…), `lib/`.
