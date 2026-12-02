@@ -1,0 +1,59 @@
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap");
+@import url("https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/fonts/geist-sans/style.css");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Charte SAWALI : fond clair, texte bleu très foncé, titres Space Grotesk */
+body {
+  margin: 0;
+  font-family: "Geist", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background: #f8fafc;
+  color: #0f172a;
+  overflow-x: hidden;
+}
+h1, h2, h3, h4 { font-family: "Space Grotesk", sans-serif; letter-spacing: -0.02em; }
+* { border-color: #e2e8f0; }
+
+/* ---------- Tableaux (règles 3, 19, 24, 25) ---------- */
+/* Ligne survolée : bleu clair transparent ; ligne sélectionnée : orange clair + police bleu nuit (contraste 7,7:1) */
+.tbl tbody tr:hover > td { background: rgba(56, 189, 248, 0.16); }
+.tbl tbody tr.ligne-selectionnee > td,
+.tbl tbody tr[aria-selected="true"] > td { background: #f6a35b; color: #0a1e3d; }
+.tbl tbody tr.ligne-selectionnee a, .tbl tbody tr[aria-selected="true"] a { color: #0a1e3d; }
+/* Plus de 30 lignes : le tableau défile dans son cadre (30 lignes + en-tête), l'en-tête reste visible */
+.tbl-defile { max-height: calc(30 * 2.5rem + 2.75rem); overflow-y: auto; }
+.tbl thead th { position: sticky; top: 0; z-index: 2; }
+.tbl tfoot td { position: sticky; bottom: 0; z-index: 2; }
+@media print {
+  .tbl-defile { max-height: none !important; overflow: visible !important; }
+}
+
+/* ---------- Boutons côte à côte (règle 8) : mince filet de couleur différente par bouton ---------- */
+.boutons-distincts > button:nth-child(6n+1), .boutons-distincts > a:nth-child(6n+1) { box-shadow: 0 0 0 1.5px #1e90ff; }
+.boutons-distincts > button:nth-child(6n+2), .boutons-distincts > a:nth-child(6n+2) { box-shadow: 0 0 0 1.5px #10b981; }
+.boutons-distincts > button:nth-child(6n+3), .boutons-distincts > a:nth-child(6n+3) { box-shadow: 0 0 0 1.5px #f59e0b; }
+.boutons-distincts > button:nth-child(6n+4), .boutons-distincts > a:nth-child(6n+4) { box-shadow: 0 0 0 1.5px #8b5cf6; }
+.boutons-distincts > button:nth-child(6n+5), .boutons-distincts > a:nth-child(6n+5) { box-shadow: 0 0 0 1.5px #ec4899; }
+.boutons-distincts > button:nth-child(6n+6), .boutons-distincts > a:nth-child(6n+6) { box-shadow: 0 0 0 1.5px #06b6d4; }
+
+/* ---------- Jauge circulaire transparente (attentes longues) ---------- */
+.jauge { width: 2.5rem; height: 2.5rem; border-radius: 9999px; border: 3px solid rgba(30, 144, 255, 0.18); border-top-color: #1e90ff; animation: tourne 0.9s linear infinite; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+
+/* Focus clavier visible partout */
+:focus-visible { outline: 2px solid #1e90ff; outline-offset: 2px; }
+
+/* Barre de défilement discrète */
+.defile-fin::-webkit-scrollbar { width: 8px; height: 8px; }
+.defile-fin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+
+/* Impression (factures) : seul le document est imprimé */
+@media print {
+  body { background: #fff; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+}
+.print-only { display: none; }

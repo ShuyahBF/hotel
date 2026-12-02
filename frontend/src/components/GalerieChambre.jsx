@@ -1,0 +1,38 @@
+// Galerie de photos d'une chambre : vraies photos envoyées d'abord, puis les illustrations générées. Image principale + miniatures.
+import React, { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import RoomPhoto, { VUES } from "./RoomPhoto";
+
+// Liste des vues : { type: "photo", url } ou { type: "illustration", vue }
+export function vuesDe(chambre) {
+  return [...(chambre.photos || []).map((url) => ({ type: "photo", url })), ...VUES.map((_, vue) => ({ type: "illustration", vue }))];
+}
+
+export function Vignette({ chambre, vue, className = "" }) {
+  return vue.type === "photo"
+    ? <img src={vue.url} alt={`Photo — ${chambre.nom}`} className={`h-full w-full object-cover ${className}`} loading="lazy" />
+    : <RoomPhoto chambre={chambre} vue={vue.vue} className={className} />;
+}
+
+export default function GalerieChambre({ chambre, hauteur = "h-64 sm:h-80" }) {
+  const vues = vuesDe(chambre);
+  const [i, setI] = useState(0);
+  const aller = (d) => setI((x) => (x + d + vues.length) % vues.length);
+  return (
+    <div>
+      <div className={`relative overflow-hidden rounded-xl bg-slate-200 ${hauteur}`}>
+        <Vignette chambre={chambre} vue={vues[i]} />
+        <button onClick={() => aller(-1)} aria-label="Photo précédente" className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/65"><ChevronLeft className="h-5 w-5" /></button>
+        <button onClick={() => aller(1)} aria-label="Photo suivante" className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white hover:bg-black/65"><ChevronRight className="h-5 w-5" /></button>
+        <span className="absolute bottom-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] text-white">{i + 1} / {vues.length}</span>
+      </div>
+      <div className="mt-2 flex gap-2 overflow-x-auto pb-1 defile-fin">
+        {vues.map((v, k) => (
+          <button key={k} onClick={() => setI(k)} aria-label={`Voir la photo ${k + 1}`} className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg ring-2 ${k === i ? "ring-brand" : "ring-transparent opacity-70 hover:opacity-100"}`}>
+            <Vignette chambre={chambre} vue={v} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

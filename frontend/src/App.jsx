@@ -1,0 +1,68 @@
+// Routes du site : pages publiques (accueil, ma réservation), connexion, portail du personnel (protégé par les droits de lecture).
+import React, { Suspense, lazy } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "./lib/auth";
+import Layout from "./components/Layout";
+import Chargement from "./components/Chargement";
+import Connexion from "./pages/Connexion";
+import Vide from "./components/Vide";
+import { ShieldAlert } from "lucide-react";
+
+// Pages chargées à la demande (le site public reste léger)
+const Accueil = lazy(() => import("./pages/public/Accueil"));
+const MaReservation = lazy(() => import("./pages/public/MaReservation"));
+const TableauDeBord = lazy(() => import("./pages/portail/TableauDeBord"));
+const ArriveesDeparts = lazy(() => import("./pages/portail/ArriveesDeparts"));
+const Reservations = lazy(() => import("./pages/portail/Reservations"));
+const Chambres = lazy(() => import("./pages/portail/Chambres"));
+const Clients = lazy(() => import("./pages/portail/Clients"));
+const Factures = lazy(() => import("./pages/portail/Factures"));
+const Paiements = lazy(() => import("./pages/portail/Paiements"));
+const Services = lazy(() => import("./pages/portail/Services"));
+const Personnel = lazy(() => import("./pages/portail/Personnel"));
+const Messagerie = lazy(() => import("./pages/portail/Messagerie"));
+const Parametres = lazy(() => import("./pages/portail/Parametres"));
+const MonCompte = lazy(() => import("./pages/portail/MonCompte"));
+
+// Protège le portail : connexion obligatoire
+function Portail() {
+  const { user, pret } = useAuth();
+  if (!pret) return <Chargement plein />;
+  if (!user) return <Navigate to="/connexion" replace />;
+  return <Layout />;
+}
+
+// Protège une page selon le droit de lecture du module
+function Page({ module, element }) {
+  const { peut } = useAuth();
+  if (module && !peut(module)) return <Vide icone={ShieldAlert} titre="Accès non autorisé" texte="Votre rôle n'a pas accès à cette page." />;
+  return element;
+}
+
+export default function App() {
+  return (
+    <Suspense fallback={<Chargement plein />}>
+      <Routes>
+        <Route path="/" element={<Accueil />} />
+        <Route path="/ma-reservation" element={<MaReservation />} />
+        <Route path="/ma-reservation/:code" element={<MaReservation />} />
+        <Route path="/connexion" element={<Connexion />} />
+        <Route path="/portail" element={<Portail />}>
+          <Route index element={<Page module="tableau_bord" element={<TableauDeBord />} />} />
+          <Route path="arrivees-departs" element={<Page module="reservations" element={<ArriveesDeparts />} />} />
+          <Route path="reservations" element={<Page module="reservations" element={<Reservations />} />} />
+          <Route path="chambres" element={<Page module="chambres" element={<Chambres />} />} />
+          <Route path="clients" element={<Page module="clients" element={<Clients />} />} />
+          <Route path="factures" element={<Page module="factures" element={<Factures />} />} />
+          <Route path="paiements" element={<Page module="paiements" element={<Paiements />} />} />
+          <Route path="services" element={<Page module="services" element={<Services />} />} />
+          <Route path="personnel" element={<Page module="personnel" element={<Personnel />} />} />
+          <Route path="messagerie" element={<Page module="messagerie" element={<Messagerie />} />} />
+          <Route path="parametres" element={<Page module="parametres" element={<Parametres />} />} />
+          <Route path="mon-compte" element={<MonCompte />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}

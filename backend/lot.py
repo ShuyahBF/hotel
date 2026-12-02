@@ -1,0 +1,15 @@
+"""Source unique de la version et du lot déployés (règles 1 et 2 du propriétaire).
+
+Modifier ce fichier à CHAQUE déploiement : numéro de lot, libellé et date/heure.
+Le site affiche « Version X · déployée le JJ/MM/AAAA HH:MM » (connexion + portail)
+et, sur les pages d'administration, « Version X · Lot N · commit · déployée le … ».
+"""
+
+# Numéro de lot (incrémenté à chaque déploiement)
+LOT = 1
+# Libellé court du lot
+LOT_LIBELLE = "Lancement : gestion hôtelière complète"
+# Version = compteur de déploiements « 1.N »
+VERSION = f"1.{LOT}"
+# Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)
+DEPLOYE_LE = "02/12/2026 09:00"

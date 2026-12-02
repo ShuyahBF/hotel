@@ -1,0 +1,83 @@
+# Gestion hôtelière — chambres et appartements (meublés ou non)
+
+Application web complète : site public (réservation et paiement en ligne, photos et détails des chambres),
+portail du personnel (réservations, arrivées / départs, clients, factures et proforma, caisse, services de chambre,
+personnel, **Centre de Messagerie** calqué sur SAWALI, tableau de bord) — séjours **à la nuit, à la semaine ou au mois**.
+Charte graphique SAWALI (bleu nuit `#0E1F3D`, bleu électrique `#1E90FF`), interface 100 % française, montants en FCFA.
+
+## Ce que fait l'application
+| Domaine | Fonctions |
+|---|---|
+| **Page d'accueil** | Recherche par dates / type de séjour / personnes / meublé ; photos (galerie) et détails de chaque chambre ; réservation en ligne en 4 étapes ; paiement de l'acompte ; « Ma réservation » (consulter, payer, annuler) ; chat avec la réception |
+| **Chambres** | Chambre ou appartement, meublé ou non, étage, capacité, 3 tarifs (nuit / semaine / mois), 40 commodités : ventilation (standard), climatisation, wifi, télévision nationale ou satellite, mini-bar, coffre-fort, piscine, navette aéroport… ; photos envoyées ou illustrations |
+| **Réservations** | Contrôle de disponibilité (aucun chevauchement) et de capacité, plan des chambres, acompte, confirmation, annulation, absence |
+| **Arrivées / départs** | Fiche de renseignements du client exigée à l'arrivée ; solde exigé au départ ; au départ, fiches de **ménage** et d'**inventaire du mini-bar** créées et affectées automatiquement |
+| **Factures** | Proforma → facture (FAC-AAAA-NNNN), lignes hébergement + taxe de séjour + prestations, TVA, remise, acomptes rattachés, impression |
+| **Services de chambre** | Ménage, repassage, mini-bar (avant / après / consommé), blanchisserie, room service, maintenance ; **chaque prestation porte le nom du personnel affecté** |
+| **Personnel** | Comptes et rôles, planning hebdomadaire, pointage arrivée / départ, charge de travail |
+| **Messagerie** | Contacts, conversations (coches envoyé / distribué / lu), modèles de messages, envoi groupé, transfert, blocage, groupes, pièces jointes, canaux d'équipe, chat visiteur du site |
+| **Tableau de bord** | Occupation, ADR, RevPAR, revenus, encaissements, impayés, durée moyenne de séjour, annulations, nationalités, sources, top chambres… |
+
+## Anonymisation des identités
+Seuls le **super-administrateur**, l'**administrateur** et le **gérant** voient les vraies identités.
+Pour tous les autres rôles (vendeur, caissier, comptable, réceptionniste, personnel d'étage…), **c'est le serveur** qui remplace les noms :
+« Client C0042 », « Agent 7F3A », et masque téléphones, e-mails, pièces d'identité (même dans les messages, les factures et les statistiques ;
+la recherche par nom est désactivée pour eux, sinon elle permettrait de deviner les identités).
+L'administrateur peut élargir la liste des rôles autorisés dans *Paramètres → Identités visibles*.
+
+## Données de test
+Au tout premier démarrage, le site est rempli de données de démonstration (27 chambres et appartements, 84 clients, ~150 séjours, factures, paiements,
+prestations, conversations, personnel de 15 comptes `@hotel-demo.test`). **Seul le super-administrateur** peut les générer ou les supprimer
+(*Paramètres → Données de test*) ; la suppression ne touche jamais aux données réelles. Le mot de passe des comptes de test est tiré au hasard
+à chaque génération et n'est affiché qu'une fois (à l'écran, et dans le journal du serveur au premier démarrage).
+
+## Lancer en local (Windows, Mac ou Linux)
+Prérequis : Python 3.11+ et Node.js 20+.
+```bash
+# 1) Le site
+cd hotel-management/frontend
+npm install
+npm run build            # crée frontend/dist
+
+# 2) Le serveur
+cd ../backend
+pip install -r requirements.txt
+set HOTEL_SUPERADMIN_PASSWORD=ChoisissezUnMotDePasse2026     # Windows (Linux/Mac : export …)
+python -m uvicorn app.main:app --port 8000
+```
+Ouvrir <http://localhost:8000> (site public) et <http://localhost:8000/connexion> (personnel).
+Sans `HOTEL_SUPERADMIN_PASSWORD`, un mot de passe est généré et écrit **une seule fois** dans le journal du serveur.
+Compte super-administrateur : `superadmin@hotel.local` (ou `HOTEL_SUPERADMIN_EMAIL`).
+Développement du site avec rechargement : `npm run dev` (port 5173, appels /api redirigés vers le port 8000).
+
+## Variables d'environnement (aucun secret dans le dépôt)
+| Variable | Rôle |
+|---|---|
+| `DATABASE_URL` | Base PostgreSQL (Render). Sans elle : SQLite dans `backend/data/` |
+| `HOTEL_SECRET_KEY` | Clé de signature des sessions (sinon générée dans `backend/data/secret.key`) |
+| `HOTEL_SUPERADMIN_PASSWORD` / `_EMAIL` | Super-administrateur créé au premier démarrage |
+| `HOTEL_SEED_TEST` | `1` (défaut) = données de test au premier démarrage ; `0` = base vide |
+| `HOTEL_DATA_DIR` | Dossier des fichiers envoyés (photos, pièces jointes) |
+| `HOTEL_PAIEMENT_FOURNISSEUR` | `simulation` (défaut) : **aucun argent n'est débité** |
+
+## Déploiement Render
+`render.yaml` + `Dockerfile` : un service web (site + serveur) et une base PostgreSQL. Saisir dans Render `HOTEL_SUPERADMIN_PASSWORD`
+(secret). Les fichiers envoyés sont sur un disque persistant monté sur `/data` (plan payant). À CHAQUE déploiement, mettre à jour `backend/lot.py`
+(version, lot, date) et ajouter la carte correspondante dans `backend/nouveautes.py` (règles 1, 2 et 5 du propriétaire).
+
+## Paiement en ligne
+Le fournisseur est une **simulation** (succès immédiat ; un numéro se terminant par `0000` simule un refus). Un vrai fournisseur (Orange Money,
+Moov Money, Wave, PawaPay…) se branche dans une seule fonction : `_debiter` de `backend/app/routes/public.py`.
+
+## À propos de la base de données (HFSQL)
+Le serveur utilise SQLAlchemy : SQLite en local, PostgreSQL en production. HFSQL (OLE DB `PCSoft.HFSQL`) n'est pas utilisable depuis un serveur
+Linux hébergé ; si vous voulez un jour relire ces données depuis WinDev, utilisez l'export PostgreSQL ou une vue ODBC sur la base de production.
+
+## Tests
+```bash
+cd hotel-management/backend && python -m pytest        # 21 tests : droits, anonymisation, réservation, arrivée / départ, facture, paiement, messagerie, données de test
+```
+
+## Structure
+`backend/app/` : `models.py` (tables), `routes/` (une API par domaine), `anonymisation.py`, `security.py` (rôles et droits), `tarifs.py` (prix, disponibilité),
+`donnees_test.py`, `seed_base.py`. `frontend/src/` : `pages/public/` (site), `pages/portail/` (personnel), `components/` (Modal, DataTable, Champs…), `lib/`.
