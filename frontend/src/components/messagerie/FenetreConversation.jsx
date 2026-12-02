@@ -1,13 +1,13 @@
 // Fenêtre de conversation (calquée sur SAWALI) : en-tête + pictogrammes d'action, onglets Discussion / Groupes / Séjours et services,
 // bulles, relecture automatique toutes les 5 s, composeur, sélection de messages pour transfert.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Bell, BellOff, Ban, Forward, History, Lock, Unlock, X, RefreshCw } from "lucide-react";
+import { ArrowDown, Bell, BellOff, Ban, Clock3, Forward, History, Lock, Unlock, X, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { get, patch } from "../../lib/api";
 import { avecAvis } from "../../lib/avis";
 import { useAuth } from "../../lib/auth";
 import { titreMenu } from "../../lib/titreMenu";
-import { dateFr } from "../../lib/format";
+import { dateFr, heureLocale } from "../../lib/format";
 import { Liste, Entree } from "../Champs";
 import { BoutonPrincipal } from "../Boutons";
 import Etat from "../Etat";
@@ -17,6 +17,7 @@ import Vide from "../Vide";
 import { Avatar, PastilleCanal } from "./ListeContacts";
 import BulleMessage from "./BulleMessage";
 import Composeur from "./Composeur";
+import ModeleWhatsApp from "./ModeleWhatsApp";
 import TransfertMessages from "./TransfertMessages";
 
 const jourDe = (iso) => { const t = new Date(String(iso).endsWith("Z") ? iso : `${iso}Z`); return t.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }); };
@@ -29,6 +30,7 @@ export default function FenetreConversation({ contact, modeles, onFermer, onMaj 
   const [reponse, setReponse] = useState(null);
   const [selection, setSelection] = useState(null); // null = hors mode sélection
   const [transfert, setTransfert] = useState(false);
+  const [modeleWa, setModeleWa] = useState(false); // fenêtre « Modèle WhatsApp » ouverte
   const [nouveaux, setNouveaux] = useState(false);
   const [chargeEnCours, setChargeEnCours] = useState(false);
   const [sejours, setSejours] = useState(null);
@@ -107,7 +109,7 @@ export default function FenetreConversation({ contact, modeles, onFermer, onMaj 
   // Classes d'un onglet (même style que SAWALI)
   const Onglet = ({ id, children }) => (
     <button type="button" role="tab" aria-selected={onglet === id} onClick={() => setOnglet(id)} data-testid={`onglet-${id}`}
-      className={`flex-1 py-2 text-sm font-medium ${onglet === id ? "border-b-2 border-brand bg-white text-brand" : "text-slate-600 hover:bg-slate-100"}`}>{children}</button>
+      className={`flex-1 whitespace-nowrap px-2 py-2 text-sm font-medium ${onglet === id ? "border-b-2 border-brand bg-white text-brand" : "text-slate-600 hover:bg-slate-100"}`}>{children}</button>
   );
   const Pic = ({ icone: I, titre, onClick, actif, couleur = "border-slate-300 bg-white text-slate-700 hover:bg-slate-50", testid }) => (
     <button type="button" onClick={onClick} title={titre} aria-label={titre} aria-pressed={actif} data-testid={testid}
@@ -134,7 +136,7 @@ export default function FenetreConversation({ contact, modeles, onFermer, onMaj 
           </div>
         </div>
         {!equipe && (
-          <div className="flex border-b bg-slate-50/70" role="tablist">
+          <div className="flex overflow-x-auto border-b bg-slate-50/70" role="tablist">
             <Onglet id="discussion">{titreMenu("discussion")}</Onglet>
             <Onglet id="groupes">{titreMenu("groupes")} ({(conv.groupes || []).length})</Onglet>
             <Onglet id="sejours">{titreMenu("séjours et services")}</Onglet>
@@ -168,6 +170,16 @@ export default function FenetreConversation({ contact, modeles, onFermer, onMaj 
           </div>
         ) : (
           <>
+            {/* Bandeau de la fenêtre WhatsApp de 24 h (conversations WhatsApp seulement) */}
+            {conv.whatsapp?.actif && (conv.whatsapp.fenetre_ouverte ? (
+              <div className="flex items-center gap-2 border-b bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-900" data-testid="bandeau-fenetre-ouverte">
+                <Clock3 className="h-4 w-4 shrink-0" />Fenêtre 24 h ouverte — réponse libre autorisée · expire à {heureLocale(conv.whatsapp.fenetre_expire_le)}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 border-b bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900" data-testid="bandeau-fenetre-fermee">
+                <Clock3 className="h-4 w-4 shrink-0" />Fenêtre 24 h fermée — seuls les modèles approuvés par Meta peuvent être envoyés
+              </div>
+            ))}
             {sejour && (
               <div className="flex flex-wrap items-center gap-2 border-b bg-emerald-50/60 px-4 py-2 text-xs" data-testid="bandeau-sejour">
                 <History className="h-4 w-4 text-emerald-700" /><code className="font-semibold">{sejour.code}</code><Etat table={STATUT_RESA} valeur={sejour.statut} />
@@ -197,12 +209,14 @@ export default function FenetreConversation({ contact, modeles, onFermer, onMaj 
                 <BoutonPrincipal icone={Forward} couleur="nuit" disabled={!selection.length} onClick={() => setTransfert(true)}>Transférer</BoutonPrincipal>
               </div>
             ) : (
-              <Composeur conv={conv} modeles={modeles} reponse={reponse} onAnnulerReponse={() => setReponse(null)}
+              <Composeur conv={conv} modeles={modeles} reponse={reponse} onAnnulerReponse={() => setReponse(null)} onOuvrirModeleWa={() => setModeleWa(true)}
                 onEnvoye={(m) => { setMessages((x) => [...(x || []), m]); dernierId.current = Math.max(dernierId.current, m.id); defilerBas(); onMaj(); }} />
             )}
           </>
         )}
       </div>
+      {modeleWa && <ModeleWhatsApp conversationId={conv.id} onFermer={() => setModeleWa(false)}
+        onEnvoye={(m) => { setModeleWa(false); setMessages((x) => [...(x || []), m]); dernierId.current = Math.max(dernierId.current, m.id); defilerBas(); charger(true).catch(() => {}); onMaj(); }} />}
       {transfert && <TransfertMessages messageIds={selection} convSourceId={conv.id} onFermer={() => setTransfert(false)} onFait={() => { setTransfert(false); setSelection(null); onMaj(); }} />}
     </div>
   );
