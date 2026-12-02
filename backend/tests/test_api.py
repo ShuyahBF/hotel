@@ -298,3 +298,33 @@ def test_photos_libres_sur_les_chambres_de_test(client, super_h, donnees):
     img = client.get(ch["photos"][0])
     assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg" and len(img.content) > 50_000
     assert client.get(ch["photos"][0] + "?v=mini").status_code == 200
+
+
+def test_regle_nouveautes_une_carte_par_lot():
+    """Règle 5 : le lot courant (lot.py) a sa carte « Nouveautés » avec le même numéro."""
+    import lot
+    from nouveautes import NOUVEAUTES
+    assert lot.LOT in [n["lot"] for n in NOUVEAUTES]
+
+
+def test_signal_de_presence_sawali(monkeypatch):
+    """Règle 4 : le signal est envoyé en JSON (application, version, machine) ; une panne du serveur SAWALI ne fait jamais planter."""
+    import http.server
+    import json
+    import threading
+    from app import presence
+    recus = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            recus.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200); self.end_headers()
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("HOTEL_PRESENCE_URL", f"http://127.0.0.1:{srv.server_port}/api/presence-logiciel")
+    assert presence.envoyer() is True
+    srv.shutdown()
+    assert recus and recus[0]["application"] and recus[0]["version"].startswith("1.") and recus[0]["machine"]
+    monkeypatch.setenv("HOTEL_PRESENCE_URL", "http://127.0.0.1:9/inexistant")
+    assert presence.envoyer() is False

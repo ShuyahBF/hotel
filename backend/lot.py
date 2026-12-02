@@ -6,10 +6,10 @@ et, sur les pages d'administration, « Version X · Lot N · commit · déployé
 """
 
 # Numéro de lot (incrémenté à chaque déploiement)
-LOT = 1
+LOT = 2
 # Libellé court du lot
-LOT_LIBELLE = "Lancement : gestion hôtelière complète"
+LOT_LIBELLE = "MongoDB, Francfort, vraies photos, règles du propriétaire"
 # Version = compteur de déploiements « 1.N »
 VERSION = f"1.{LOT}"
 # Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)
-DEPLOYE_LE = "02/12/2026 09:00"
+DEPLOYE_LE = "02/12/2026 14:00"

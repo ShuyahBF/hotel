@@ -1,4 +1,5 @@
 """Point d'entrée du serveur : index MongoDB, données de base, routes, fichiers envoyés et site (React compilé)."""
+import asyncio
 import logging
 import secrets
 from contextlib import asynccontextmanager
@@ -8,7 +9,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import config, db, donnees_test, photos_demo, seed_base
+from . import config, db, donnees_test, photos_demo, presence, seed_base
 from .routes import (admin_test, auth, chambres, clients, factures, messagerie, paiements, parametres, personnel, public,
                      reservations, services, stats)
 
@@ -25,7 +26,9 @@ async def cycle_de_vie(_: FastAPI):
         donnees_test.generer(mdp)
         log.warning("=== Données de test générées. Mot de passe des comptes @hotel-demo.test : %s ===", mdp)
     photos_demo.attacher_photos()  # photos des chambres de test déjà créées (une seule fois par chambre)
+    tache = asyncio.create_task(presence.boucle())  # signal de présence à SAWALI (règle 4), en arrière-plan
     yield
+    tache.cancel()
 
 
 app = FastAPI(title="Gestion hôtelière", version="1.0", lifespan=cycle_de_vie)
