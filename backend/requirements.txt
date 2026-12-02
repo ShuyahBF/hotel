@@ -3,9 +3,9 @@ fastapi>=0.110
 uvicorn>=0.29
 pymongo>=4.6
 pyjwt>=2.8
+httpx>=0.27
 pillow>=10.0
 python-multipart>=0.0.9
 # Tests (base MongoDB simulée en mémoire)
 pytest>=8
-httpx>=0.27
 mongomock>=4.1

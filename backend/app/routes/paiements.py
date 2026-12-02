@@ -15,7 +15,7 @@ from .reservations import MODES
 
 router = APIRouter(prefix="/api", tags=["paiements"])
 
-MODES_LIBELLES = {"especes": "Espèces", "orange_money": "Orange Money", "moov_money": "Moov Money", "wave": "Wave",
+MODES_LIBELLES = {"especes": "Espèces", "orange_money": "Orange Money", "moov_money": "Moov Money", "wave": "Wave", "mobile_money": "Mobile Money",
                   "carte": "Carte bancaire", "virement": "Virement", "cheque": "Chèque"}
 
 

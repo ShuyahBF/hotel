@@ -1,13 +1,13 @@
 // Liste des contacts du Centre de messagerie : avatar, nom, statut, canal, groupes, dernier message, bulle de non lus.
 import React from "react";
-import { ArrowDownLeft, ArrowUpRight, Ban, Globe, MessageCircle, Phone, Users, Building2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Ban, Clock3, Globe, MessageCircle, Users, Building2 } from "lucide-react";
 import { depuis } from "../../lib/format";
 import Vide from "../Vide";
 
 const COULEURS = ["bg-sky-600", "bg-emerald-600", "bg-violet-600", "bg-amber-600", "bg-pink-600", "bg-cyan-700", "bg-indigo-600", "bg-rose-600"];
 const CANAUX = {
   site: { libelle: "Site", icone: Globe, classe: "bg-sky-50 text-sky-800 ring-sky-200" },
-  whatsapp: { libelle: "WhatsApp", icone: Phone, classe: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
+  whatsapp: { libelle: "WhatsApp", icone: MessageCircle, classe: "bg-emerald-100 text-emerald-900 ring-emerald-400" },
   reception: { libelle: "Réception", icone: Building2, classe: "bg-amber-50 text-amber-800 ring-amber-200" },
   interne: { libelle: "Interne", icone: Users, classe: "bg-violet-50 text-violet-800 ring-violet-200" },
 };
@@ -22,6 +22,18 @@ export function Avatar({ nom, taille = 40 }) {
 export function PastilleCanal({ canal }) {
   const c = CANAUX[canal] || CANAUX.reception;
   return <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ${c.classe}`}><c.icone className="h-2.5 w-2.5" />{c.libelle}</span>;
+}
+
+// Fenêtre WhatsApp de 24 h : verte = réponse libre autorisée, grise = seuls les modèles approuvés par Meta (texte + pictogramme, jamais la couleur seule)
+export function PastilleFenetre({ whatsapp }) {
+  if (!whatsapp) return null;
+  const ouverte = whatsapp.fenetre_ouverte;
+  return (
+    <span title={ouverte ? "Fenêtre de 24 h ouverte : réponse libre autorisée" : "Fenêtre de 24 h fermée : modèle Meta obligatoire"}
+      className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ${ouverte ? "bg-emerald-50 text-emerald-800 ring-emerald-300" : "bg-slate-100 text-slate-600 ring-slate-300"}`}>
+      <Clock3 className="h-2.5 w-2.5" />24 h {ouverte ? "ouverte" : "fermée"}
+    </span>
+  );
 }
 
 export function BulleNonLus({ n }) {
@@ -52,6 +64,7 @@ export default function ListeContacts({ contacts, selection, onBasculer, onOuvri
                 {c.code && <code className="rounded bg-slate-100 px-1 text-[11px] text-slate-600">{c.code}</code>}
                 {c.statut_client && <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900">{c.statut_client}</span>}
                 {c.type === "client" && <PastilleCanal canal={c.canal} />}
+                {c.whatsapp && <PastilleFenetre whatsapp={c.whatsapp} />}
                 {c.type === "equipe" && <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-900"><Users className="h-2.5 w-2.5" />Équipe</span>}
                 {c.bloque && <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800"><Ban className="h-2.5 w-2.5" />Bloqué</span>}
                 {(c.groupes || []).map((g) => <span key={g} className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-800 ring-1 ring-indigo-200">{g}</span>)}

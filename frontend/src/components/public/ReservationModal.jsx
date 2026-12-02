@@ -106,7 +106,7 @@ export default function ReservationModal({ chambre: c, sejour, hotel, onFermer }
       {etape === 2 && res && (
         <div className="space-y-3">
           <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"><b>Réservation {res.code}</b> enregistrée : du {dateFr(res.date_arrivee)} au {dateFr(res.date_depart)} — total {fcfa(res.montant_total)}.<br />Acompte à régler pour la confirmer : <b>{fcfa(res.acompte_demande)}</b>.</div>
-          <PaiementEnLigne code={res.code} verification={verification} hotel={hotel} montant={res.acompte_demande} onPaye={(r) => { setPaye(r); setEtape(3); }} />
+          <PaiementEnLigne code={res.code} verification={verification} hotel={hotel} montant={res.acompte_demande} telephone={cl.telephone} onPaye={(r) => { setPaye(r); setEtape(3); }} />
           <button onClick={() => setEtape(3)} className="min-h-[44px] w-full rounded-lg bg-white text-sm font-semibold text-slate-700 ring-1 ring-slate-300">Payer plus tard</button>
           <p className="text-xs text-slate-500">Sans paiement, la réservation reste en attente et est libérée au bout de {hotel?.delai_option_heures || 24} h.</p>
         </div>

@@ -35,7 +35,7 @@ export const TYPES_SEJOUR = { nuit: "À la nuit", semaine: "À la semaine", mois
 export const UNITES_SEJOUR = { nuit: "nuit(s)", semaine: "semaine(s)", mois: "mois" };
 export const SOURCES = { site: "Site web", reception: "Réception", telephone: "Téléphone", agence: "Agence" };
 export const MODES_PAIEMENT = {
-  especes: "Espèces", orange_money: "Orange Money", moov_money: "Moov Money", wave: "Wave", carte: "Carte bancaire", virement: "Virement", cheque: "Chèque",
+  especes: "Espèces", orange_money: "Orange Money", moov_money: "Moov Money", wave: "Wave", mobile_money: "Mobile Money", carte: "Carte bancaire", virement: "Virement", cheque: "Chèque",
 };
 export const ROLES = {
   super_admin: "Super-Administrateur", admin: "Administrateur", gerant: "Gérant", receptionniste: "Réceptionniste", vendeur: "Vendeur",

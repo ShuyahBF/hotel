@@ -21,7 +21,7 @@ export default function BulleMessage({ m, tous, selection, onBasculer, onRepondr
     <div className={`group flex items-center gap-2 rounded-md px-2 py-1 ${sortant ? "justify-end" : "justify-start"} ${coche ? "bg-sky-100/70" : "hover:bg-sky-50/50"}`}
       onClick={enSelection ? () => onBasculer(m) : undefined} data-testid={`msg-${m.id}`}>
       {enSelection && <input type="checkbox" checked={coche} readOnly className={`h-4 w-4 shrink-0 ${sortant ? "order-last" : ""}`} aria-label="Sélectionner ce message" />}
-      <div className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-sm ${sortant ? "bg-[#1E90FF] text-white" : "border-l-4 border-sky-400 bg-white text-slate-900 ring-1 ring-slate-200"}`}>
+      <div className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-sm ${sortant ? (m.statut === "echec" ? "bg-rose-600 text-white ring-2 ring-rose-300" : "bg-[#1E90FF] text-white") : "border-l-4 border-sky-400 bg-white text-slate-900 ring-1 ring-slate-200"}`}>
         <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[10px] opacity-80">
           {sortant ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownLeft className="h-3 w-3" />}
           <span>{sortant ? "Envoyé" : "Reçu"}{m.auteur ? ` · ${m.auteur}` : ""}</span>
@@ -45,6 +45,12 @@ export default function BulleMessage({ m, tous, selection, onBasculer, onRepondr
           </div>
         )}
         {m.corps && <p className="whitespace-pre-wrap break-words">{m.corps}</p>}
+        {/* Échec d'envoi (WhatsApp a refusé le message) : ⚠ + raison, visibles sans survol */}
+        {sortant && m.statut === "echec" && (
+          <p className="mt-1 flex items-start gap-1 rounded-lg bg-white/20 px-2 py-1 text-xs font-semibold" data-testid="message-echec">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span>⚠ Échec d'envoi{m.erreur ? ` : ${m.erreur}` : ""}</span>
+          </p>
+        )}
         <div className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-80">
           <span>{heureLocale(m.envoye_at)}</span>
           {etat && <span className={`inline-flex items-center gap-0.5 ${etat.couleur}`}><etat.Icone className="h-3.5 w-3.5" /><span className="sr-only">{etat.libelle}</span></span>}

@@ -226,5 +226,5 @@ def s_message(m: dict, viewer: dict, conv: dict | None = None, cache: Cache | No
         "corps": _masquer_noms(m.get("corps", ""), client, viewer), "media_url": m.get("media_url", ""),
         "media_type": m.get("media_type", ""), "media_nom": m.get("media_nom", ""), "reponse_a_id": m.get("reponse_a_id"),
         "modele": m.get("modele", ""), "transfere": m.get("transfere", False), "envoye_at": iso(m.get("envoye_at")),
-        "statut": statut, "mon_message": bool(m.get("auteur_id") and m["auteur_id"] == viewer["id"]),
+        "statut": statut, "erreur": m.get("erreur"), "mon_message": bool(m.get("auteur_id") and m["auteur_id"] == viewer["id"]),
     }

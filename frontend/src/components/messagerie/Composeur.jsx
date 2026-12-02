@@ -1,7 +1,7 @@
 // Composeur de message : barre d'outils AU-DESSUS de la zone de saisie (joindre, modèles, emojis, note vocale, compteur),
 // puis zone de texte (Ctrl/Cmd+Entrée envoie) et bouton « Envoyer ».
 import React, { useEffect, useRef, useState } from "react";
-import { CornerUpLeft, FileText, Image as ImageIcon, Mic, Paperclip, Send, Square, Trash2, X, Ban, LayoutTemplate, Loader2 } from "lucide-react";
+import { CornerUpLeft, FileText, Mic, Paperclip, Send, Square, Trash2, X, Ban, LayoutTemplate, Loader2, MessageCircle, Clock3 } from "lucide-react";
 import { toast } from "sonner";
 import { envoyerFichier, get, post } from "../../lib/api";
 import { erreur } from "../../lib/avis";
@@ -11,7 +11,7 @@ import SelecteurEmojis from "./SelecteurEmojis";
 const MAX = 4096;
 const TAILLE_MAX = 16 * 1024 * 1024;
 
-export default function Composeur({ conv, modeles, reponse, onAnnulerReponse, onEnvoye }) {
+export default function Composeur({ conv, modeles, reponse, onAnnulerReponse, onEnvoye, onOuvrirModeleWa }) {
   const [texte, setTexte] = useState("");
   const [fichier, setFichier] = useState(null); // { file, apercu }
   const [envoi, setEnvoi] = useState(false);
@@ -26,6 +26,10 @@ export default function Composeur({ conv, modeles, reponse, onAnnulerReponse, on
     const t = setInterval(() => setSecondes(Math.floor((Date.now() - rec.debut) / 1000)), 500);
     return () => clearInterval(t);
   }, [rec]);
+
+  // Conversation WhatsApp : tant que la fenêtre de 24 h est fermée, seuls les modèles Meta peuvent partir
+  const wa = conv.whatsapp?.actif ? conv.whatsapp : null;
+  const ferme = !!wa && !wa.fenetre_ouverte;
 
   if (conv.bloque) {
     return (
@@ -62,6 +66,9 @@ export default function Composeur({ conv, modeles, reponse, onAnnulerReponse, on
     } catch (e) { toast.error(e.message, { id: id_toast }); }
   };
 
+  // Le .webm de l'enregistreur du navigateur n'est pas accepté par WhatsApp : pas d'envoi, avertissement
+  const noteInterdite = (f) => wa && /\.webm$/i.test(f?.name || "");
+
   // Note vocale : MediaRecorder → fichier .webm joint au message (absence de micro gérée)
   const demarrerNote = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { toast.error("Enregistrement vocal indisponible sur cet appareil."); return; }
@@ -85,6 +92,7 @@ export default function Composeur({ conv, modeles, reponse, onAnnulerReponse, on
   // Envoi : téléverse d'abord la pièce jointe puis poste le message
   const envoyer = async () => {
     if (envoi || (!texte.trim() && !fichier)) return;
+    if (noteInterdite(fichier?.file)) { toast.error("Note vocale non acceptée par WhatsApp : joignez un fichier MP3, OGG ou M4A."); return; }
     setEnvoi(true);
     const id = toast.loading("Envoi du message en cours…");
     try {
@@ -97,7 +105,11 @@ export default function Composeur({ conv, modeles, reponse, onAnnulerReponse, on
       toast.success("Message envoyé.", { id });
       setTexte(""); setFichier(null); onAnnulerReponse?.();
       onEnvoye(m);
-    } catch (e) { toast.error(e.message, { id, duration: 7000 }); } finally { setEnvoi(false); }
+    } catch (e) {
+      toast.error(e.message, { id, duration: 7000 });
+      // Fenêtre refermée entre-temps : on propose directement le choix d'un modèle approuvé
+      if (e.statut === 409 && /Fenêtre WhatsApp/i.test(e.message)) onOuvrirModeleWa?.();
+    } finally { setEnvoi(false); }
   };
 
   const mm = String(Math.floor(secondes / 60)).padStart(2, "0"), ss = String(secondes % 60).padStart(2, "0");
@@ -124,29 +136,45 @@ export default function Composeur({ conv, modeles, reponse, onAnnulerReponse, on
           <button type="button" onClick={() => setFichier(null)} className="text-xs text-rose-600 hover:underline"><Trash2 className="mr-1 inline h-4 w-4" />Retirer</button>
         </div>
       )}
+      {ferme && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200" data-testid="fenetre-fermee-composeur">
+          <Clock3 className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">Fenêtre de 24 h fermée : le texte libre et les pièces jointes sont désactivés. Envoyez un modèle approuvé par Meta.</span>
+          <BoutonModeleWa onClick={onOuvrirModeleWa} principal />
+        </div>
+      )}
       {/* Barre d'outils au-dessus de la zone de saisie */}
       <div className="mb-1.5 flex flex-wrap items-center gap-1.5" data-testid="composeur-outils">
         <input ref={input} type="file" accept="image/*,audio/*,application/pdf" className="hidden" onChange={(e) => { choisir(e.target.files?.[0]); e.target.value = ""; }} data-testid="champ-fichier" />
-        <button type="button" disabled={envoi || !!fichier || !!rec} onClick={() => input.current?.click()} title="Joindre un fichier (image, PDF, audio — 16 Mo max)" aria-label="Joindre un fichier"
+        <button type="button" disabled={ferme || envoi || !!fichier || !!rec} onClick={() => input.current?.click()} title="Joindre un fichier (image, PDF, audio — 16 Mo max)" aria-label="Joindre un fichier"
           className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"><Paperclip className="h-4 w-4" /></button>
-        <button type="button" disabled={envoi || !!fichier || !!rec} onClick={demarrerNote} title="Enregistrer une note vocale" aria-label="Enregistrer une note vocale"
+        <button type="button" disabled={ferme || envoi || !!fichier || !!rec} onClick={demarrerNote} title="Enregistrer une note vocale" aria-label="Enregistrer une note vocale"
           className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-40"><Mic className="h-4 w-4" /></button>
-        <SelecteurEmojis onChoisir={insererEmoji} disabled={envoi} />
+        <SelecteurEmojis onChoisir={insererEmoji} disabled={envoi || ferme} />
+        {wa && !ferme && <BoutonModeleWa onClick={onOuvrirModeleWa} />}
         <div className="w-52 max-w-full" title="Modèles de messages">
-          <Liste icone={LayoutTemplate} value="" onChange={(e) => appliquerModele(e.target.value)} vide="Modèles de messages…" options={modeles.map((m) => ({ valeur: m.id, libelle: m.nom }))} aria-label="Modèles de messages" />
+          <Liste icone={LayoutTemplate} disabled={ferme} value="" onChange={(e) => appliquerModele(e.target.value)} vide="Modèles de messages…" options={modeles.map((m) => ({ valeur: m.id, libelle: m.nom }))} aria-label="Modèles de messages" />
         </div>
         <span className="ml-auto text-[10px] tabular-nums text-slate-400">{texte.length} / {MAX}</span>
       </div>
       <div className="flex items-end gap-2">
-        <textarea ref={zone} value={texte} onChange={(e) => setTexte(e.target.value)} maxLength={MAX} rows={3} data-testid="zone-message"
+        <textarea ref={zone} value={texte} onChange={(e) => setTexte(e.target.value)} maxLength={MAX} rows={3} data-testid="zone-message" disabled={ferme}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); envoyer(); } }}
-          placeholder={fichier ? "Légende (facultative)…" : "Tapez votre message… (Ctrl + Entrée pour envoyer)"}
-          className="min-h-[76px] max-h-56 min-w-0 flex-1 resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/25" />
-        <button type="button" onClick={envoyer} disabled={envoi || (!texte.trim() && !fichier)} data-testid="bouton-envoyer"
+          placeholder={ferme ? "Fenêtre de 24 h fermée : utilisez « Modèle WhatsApp »" : fichier ? "Légende (facultative)…" : "Tapez votre message… (Ctrl + Entrée pour envoyer)"}
+          className="min-h-[76px] max-h-56 min-w-0 flex-1 resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/25 disabled:bg-slate-100 disabled:text-slate-400" />
+        <button type="button" onClick={envoyer} disabled={ferme || envoi || (!texte.trim() && !fichier)} data-testid="bouton-envoyer"
           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40">
           {envoi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{envoi ? "Envoi…" : "Envoyer"}
         </button>
       </div>
     </div>
   );
+}
+
+
+// Bouton « Modèle WhatsApp » : principal (couleur pleine) quand la fenêtre est fermée, pictogramme seul sinon
+function BoutonModeleWa({ onClick, principal = false }) {
+  if (principal) {
+    return <button type="button" onClick={onClick} data-testid="bouton-modele-wa" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"><MessageCircle className="h-4 w-4" />Modèle WhatsApp</button>;
+  }
+  return <button type="button" onClick={onClick} title="Envoyer un modèle WhatsApp approuvé par Meta" aria-label="Modèle WhatsApp" data-testid="bouton-modele-wa" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"><MessageCircle className="h-4 w-4" /></button>;
 }
