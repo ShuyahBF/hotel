@@ -1,0 +1,33 @@
+# Déploiement Render (Blueprint) : un service web Docker + une base PostgreSQL.
+# À CHAQUE déploiement : modifier backend/lot.py (version, lot, date) — cela force aussi le redéploiement.
+# Déploiement Render : un service web (Docker) + une base PostgreSQL.
+
+# (règle : modifier backend/lot.py à CHAQUE déploiement, ce qui force aussi le redéploiement).
+services:
+  - type: web
+    name: hotel-sng
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /api/sante
+    disk:
+      name: hotel-fichiers
+      mountPath: /data          # photos de chambres et pièces jointes de la messagerie
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: hotel-db, property: connectionString }
+      - key: HOTEL_SECRET_KEY    # clé de signature des sessions : générée par Render, jamais dans le dépôt
+        generateValue: true
+      - key: HOTEL_SUPERADMIN_PASSWORD   # saisi par le propriétaire dans Render (mot de passe du super-administrateur)
+        sync: false
+      - key: HOTEL_SUPERADMIN_EMAIL
+        sync: false
+      - key: HOTEL_SEED_TEST     # 1 = génère les données de test au tout premier démarrage (le super-administrateur peut les supprimer)
+        value: "1"
+      - key: HOTEL_PAIEMENT_FOURNISSEUR
+        value: simulation
+
+databases:
+  - name: hotel-db
+    plan: free
