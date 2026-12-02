@@ -1,8 +1,10 @@
-"""Générateur de DONNÉES DE TEST (réservé au super-administrateur).
+"""Générateur de DONNÉES DE TEST (réservé au super-administrateur) — version MongoDB.
 
-Tout ce qui est créé ici porte `is_test = True` : la suppression retire uniquement ces lignes (jamais les
+Tout ce qui est créé ici porte `is_test = True` : la suppression retire uniquement ces documents (jamais les
 données réelles saisies par l'hôtel). Les dates sont calculées par rapport à AUJOURD'HUI pour que le site
 soit toujours « vivant » (arrivées du jour, séjours en cours, réservations à venir).
+
+La base est distante : tout est préparé EN MÉMOIRE puis inséré par lots (une requête par collection).
 """
 import random
 import re
@@ -10,16 +12,12 @@ import secrets
 import unicodedata
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, or_, update
-from sqlalchemy.orm import Session
+from . import db, reglages, security, tarifs
 
-from . import security, tarifs
-from .models import (Audit, Chambre, Client, Conversation, Facture, Message, Paiement, Planning, Pointage, Reservation,
-                     ServiceChambre, Utilisateur)
-from .routes.clients import prochain_code
-from .routes.factures import lignes_reservation, ligne_service, recalculer_statut
-from .routes.reservations import nouveau_code
-from .routes.services import calculer_montant, creer_service, lignes_minibar_initiales
+# Libellés des prestations (même texte que dans les factures)
+_TYPES_SERVICE = {"menage": "Ménage", "repassage": "Repassage", "minibar": "Inventaire mini-bar", "blanchisserie": "Blanchisserie",
+                  "room_service": "Room service", "petit_dejeuner": "Petit-déjeuner en chambre", "maintenance": "Maintenance",
+                  "autre": "Autre prestation"}
 
 NOMS = ["OUEDRAOGO", "SAWADOGO", "KABORE", "ZONGO", "TRAORE", "COMPAORE", "SANOU", "OUATTARA", "BADINI", "SOME", "DIALLO",
         "SIMPORE", "TAPSOBA", "NIKIEMA", "YAMEOGO", "BELEM", "KONATE", "COULIBALY", "ILBOUDO", "BARRY", "ZIDA", "THIOMBIANO"]
@@ -124,90 +122,145 @@ def _sans_accent(t: str) -> str:
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", t.lower()).encode("ascii", "ignore").decode())
 
 
-def etat(db: Session) -> dict:
-    """Nombre de lignes de test par table (pour l'écran du super-administrateur)."""
-    return {nom: db.query(func.count(m.id)).filter(m.is_test.is_(True)).scalar() for nom, m in (
-        ("chambres", Chambre), ("clients", Client), ("reservations", Reservation), ("factures", Facture), ("paiements", Paiement),
-        ("services", ServiceChambre), ("conversations", Conversation), ("messages", Message), ("personnel", Utilisateur),
-        ("pointages", Pointage), ("plannings", Planning))}
+# Collections qui portent le marqueur is_test : nom affiché → collection MongoDB
+COLLECTIONS_TEST = (("chambres", "chambres"), ("clients", "clients"), ("reservations", "reservations"), ("factures", "factures"),
+                    ("paiements", "paiements"), ("services", "services"), ("conversations", "conversations"),
+                    ("messages", "messages"), ("personnel", "utilisateurs"), ("pointages", "pointages"), ("plannings", "plannings"))
 
 
-def generer(db: Session, mot_de_passe: str, auteur: Utilisateur | None = None) -> dict:
+def etat() -> dict:
+    """Nombre de documents de test par collection (pour l'écran du super-administrateur)."""
+    return {nom: db.compter(col, {"is_test": True}) for nom, col in COLLECTIONS_TEST}
+
+
+def _montant(type_service: str, lignes: list[dict]) -> int:
+    """Montant à facturer d'une prestation : mini-bar = (avant − après) × prix ; autres = quantité × prix unitaire."""
+    if type_service == "minibar":
+        return sum(max(0, int(l.get("qte_avant", 0)) - int(l.get("qte_apres", 0))) * int(l.get("prix", 0)) for l in lignes)
+    return sum(int(l.get("quantite", 1)) * int(l.get("pu", 0)) for l in lignes)
+
+
+def _ligne_service(s: dict, chambre: dict) -> dict:
+    """Ligne de facture d'une prestation terminée (mini-bar : détail des articles consommés)."""
+    lib = f"{_TYPES_SERVICE.get(s['type'], s['type'])} — chambre {chambre['numero']} ({s['date_prevue']:%d/%m/%Y})"
+    if s["type"] == "minibar":
+        conso = [f"{max(0, l['qte_avant'] - l['qte_apres'])} × {l['article']}" for l in s["lignes"] if l["qte_avant"] > l["qte_apres"]]
+        lib += " : " + ", ".join(conso)
+    return {"libelle": lib, "quantite": 1, "pu": s["montant"], "service_id": s.get("id")}
+
+
+def _lignes_hebergement(res: dict, ch: dict, taxe: int) -> list[dict]:
+    """Lignes d'hébergement d'une facture de séjour : hébergement + taxe de séjour (si elle est appliquée)."""
+    k = tarifs.nb_periodes(res["type_sejour"], res["date_arrivee"], res["date_depart"])
+    unite = {"nuit": "nuit(s)", "semaine": "semaine(s)", "mois": "mois"}[res["type_sejour"]]
+    detail = (f"Hébergement {ch['nom']} (n° {ch['numero']}) — {k} {unite}, du {res['date_arrivee']:%d/%m/%Y} "
+              f"au {res['date_depart']:%d/%m/%Y}")
+    if res["montant_total"] % k == 0:
+        lignes = [{"libelle": detail, "quantite": k, "pu": res["montant_total"] // k}]
+    else:
+        lignes = [{"libelle": detail, "quantite": 1, "pu": res["montant_total"]}]
+    if taxe > 0:
+        nuits = tarifs.nb_nuits(res["date_arrivee"], res["date_depart"])
+        lignes.append({"libelle": "Taxe de séjour (par personne et par nuit)", "quantite": nuits * res["nb_adultes"], "pu": taxe})
+    return lignes
+
+
+def _suite_numero(collection: str, champ: str, prefixe: str, largeur: int):
+    """Fabrique un générateur de numéros séquentiels (prefixe-AAAA-NNNN) calculé UNE fois à partir du dernier numéro en base."""
+    base = f"{prefixe}-{date.today().year}-"
+    dernier = db.maximum(collection, champ, {champ: {"$regex": f"^{base}"}})
+    compteur = [int(dernier.rsplit("-", 1)[1]) + 1 if dernier else 1]
+
+    def suivant() -> str:
+        n = compteur[0]
+        compteur[0] += 1
+        return f"{base}{n:0{largeur}d}"
+    return suivant
+
+
+def generer(mot_de_passe: str, auteur: dict | None = None) -> dict:
     """Génère un hôtel de démonstration complet. Retourne les compteurs. Refuse si des données de test existent déjà."""
-    if etat(db)["chambres"] or etat(db)["clients"]:
+    e0 = etat()
+    if e0["chambres"] or e0["clients"]:
         raise ValueError("Des données de test existent déjà : supprimez-les avant d'en générer de nouvelles.")
     r = random.Random()
     auj, maintenant = date.today(), datetime.utcnow()
+    debut_jour = lambda d: datetime.combine(d, datetime.min.time())  # noqa: E731 — date → minuit
 
-    # ---------------------------------------------------------------- personnel
+    # ---------------------------------------------------------------- personnel (mot de passe haché UNE seule fois)
     mdp = security.hacher(mot_de_passe)
-    pers: list[Utilisateur] = []
+    docs = []
     for role, prenom, nom, poste in PERSONNEL:
-        u = Utilisateur(email=f"{_sans_accent(prenom)}.{_sans_accent(nom)}@hotel-demo.test", nom=nom, prenom=prenom, role=role,
-                        poste=poste, telephone=_tel(r), date_embauche=auj - timedelta(days=r.randint(90, 1800)),
-                        mot_de_passe=mdp, is_test=True)
-        db.add(u)
-        pers.append(u)
-    db.flush()
-    par_role = lambda *roles: [u for u in pers if u.role in roles]  # noqa: E731
+        docs.append({"email": f"{_sans_accent(prenom)}.{_sans_accent(nom)}@hotel-demo.test", "nom": nom, "prenom": prenom, "role": role,
+                     "poste": poste, "telephone": _tel(r), "date_embauche": (auj - timedelta(days=r.randint(90, 1800))).isoformat(),
+                     "mot_de_passe": mdp, "actif": True, "cree_le": maintenant, "is_test": True})
+    pers = db.inserer_plusieurs("utilisateurs", docs)
+    par_role = lambda *roles: [u for u in pers if u["role"] in roles]  # noqa: E731
     receptions, caissiers = par_role("receptionniste", "vendeur"), par_role("caissier", "receptionniste")
 
     # ---------------------------------------------------------------- chambres
-    chs: list[Chambre] = []
+    docs = []
     for i, (num, nom, typ, cat, meuble, etage, cap, lits, pieces, m2, nuit, comm) in enumerate(CHAMBRES):
         sem = round(nuit * (5.2 if typ == "appartement" else 6.0) / 500) * 500
         mois = round(nuit * (16 if typ == "appartement" else 21) / 1000) * 1000
         desc = (f"{nom} de {m2} m² au {'rez-de-chaussée' if etage == 0 else f'{etage}e étage'}, {lits} lit(s), "
                 f"{'meublé(e) et équipé(e)' if meuble else 'non meublé(e) : idéal pour installer votre propre mobilier'}. "
                 f"Séjour à la nuit, à la semaine ou au mois.")
-        c = Chambre(numero=num, nom=nom, type=typ, categorie=cat, meuble=meuble, etage=etage, capacite=cap, nb_lits=lits,
-                    nb_pieces=pieces, superficie=m2, tarif_nuit=nuit, tarif_semaine=sem, tarif_mois=mois, description=desc,
-                    commodites=["ventilation"] + comm, style=i, is_test=True)
-        db.add(c)
-        chs.append(c)
-    db.flush()
-    hors_service = chs[-3]      # une chambre hors service (aucune réservation générée)
-    hors_service.statut = "hors_service"
+        docs.append({"numero": num, "nom": nom, "type": typ, "categorie": cat, "meuble": meuble, "etage": etage, "capacite": cap,
+                     "nb_lits": lits, "nb_pieces": pieces, "superficie": m2, "tarif_nuit": nuit, "tarif_semaine": sem,
+                     "tarif_mois": mois, "statut": "libre", "description": desc, "commodites": ["ventilation"] + comm,
+                     "photos": [], "style": i, "actif": True, "is_test": True})
+    chs = db.inserer_plusieurs("chambres", docs)
+    statut_ch = {c["id"]: "libre" for c in chs}  # états des chambres, écrits en base à la fin (en lots)
+    hors_service = chs[-3]                       # une chambre hors service (aucune réservation générée)
+    statut_ch[hors_service["id"]] = "hors_service"
 
     # ---------------------------------------------------------------- clients
-    clients: list[Client] = []
-    def nouveau_client(nom, prenom, sexe, nat, pays, i):
-        dn = auj - timedelta(days=r.randint(20 * 365, 62 * 365))
-        c = Client(code=prochain_code(db), nom=nom, prenom=prenom, sexe=sexe, date_naissance=dn, lieu_naissance=r.choice(VILLES),
-                   nationalite=nat, profession=r.choice(METIERS), type_piece=r.choice(PIECES[:2] if nat != "Burkinabè" else PIECES),
-                   numero_piece=("B" if r.random() < .6 else "P") + str(r.randint(10_000_000, 99_999_999)),
-                   adresse=f"Secteur {r.randint(1, 30)}, {r.choice(VILLES)}", ville=r.choice(VILLES) if nat == "Burkinabè" else "",
-                   pays=pays, telephone=_tel(r), email=f"{_sans_accent(prenom)}.{_sans_accent(nom)}@gmail.com",
-                   immatriculation=f"11 {chr(65 + r.randint(0, 25))}{chr(65 + r.randint(0, 25))} {r.randint(1000, 9999)}" if r.random() < .35 else "",
-                   motif_sejour=r.choice(MOTIFS), entreprise=r.choice(["", "", "SONABEL", "Orange Burkina", "Coris Bank", "ONG Solidarité", "Faso Transport"]),
-                   cree_le=maintenant - timedelta(days=r.randint(0, 180)), is_test=True)
-        db.add(c)
-        db.flush()
-        clients.append(c)
+    dernier_code = db.maximum("clients", "code")
+    n_code = [int(dernier_code[1:]) + 1 if dernier_code else 1]
+    docs = []
+
+    def nouveau_client(nom, prenom, sexe, nat, pays):
+        """Prépare une fiche client fictive (insérée plus bas avec les autres)."""
+        code = f"C{n_code[0]:04d}"
+        n_code[0] += 1
+        docs.append({
+            "code": code, "nom": nom, "prenom": prenom, "sexe": sexe,
+            "date_naissance": (auj - timedelta(days=r.randint(20 * 365, 62 * 365))).isoformat(), "lieu_naissance": r.choice(VILLES),
+            "nationalite": nat, "profession": r.choice(METIERS),
+            "type_piece": r.choice(PIECES[:2] if nat != "Burkinabè" else PIECES),
+            "numero_piece": ("B" if r.random() < .6 else "P") + str(r.randint(10_000_000, 99_999_999)),
+            "adresse": f"Secteur {r.randint(1, 30)}, {r.choice(VILLES)}", "ville": r.choice(VILLES) if nat == "Burkinabè" else "",
+            "pays": pays, "telephone": _tel(r), "email": f"{_sans_accent(prenom)}.{_sans_accent(nom)}@gmail.com",
+            "immatriculation": f"11 {chr(65 + r.randint(0, 25))}{chr(65 + r.randint(0, 25))} {r.randint(1000, 9999)}" if r.random() < .35 else "",
+            "motif_sejour": r.choice(MOTIFS), "entreprise": r.choice(["", "", "SONABEL", "Orange Burkina", "Coris Bank", "ONG Solidarité", "Faso Transport"]),
+            "notes": "", "cree_le": maintenant - timedelta(days=r.randint(0, 180)), "is_test": True})
+
     # Premier client : exemple d'identification local imposé par les règles du propriétaire (BADINI Awa, awa.badini@gmail.com)
-    nouveau_client("BADINI", "Awa", "F", "Burkinabè", "Burkina Faso", 0)
-    for i in range(1, 70):
+    nouveau_client("BADINI", "Awa", "F", "Burkinabè", "Burkina Faso")
+    for _ in range(1, 70):
         sexe = r.choice("FM")
-        nouveau_client(r.choice(NOMS), r.choice(PRENOMS_F if sexe == "F" else PRENOMS_M), sexe, "Burkinabè", "Burkina Faso", i)
+        nouveau_client(r.choice(NOMS), r.choice(PRENOMS_F if sexe == "F" else PRENOMS_M), sexe, "Burkinabè", "Burkina Faso")
     for nom_e in ETRANGERS:
-        nouveau_client(nom_e[2], nom_e[3], nom_e[4], nom_e[0], nom_e[1], 0)
+        nouveau_client(nom_e[2], nom_e[3], nom_e[4], nom_e[0], nom_e[1])
     # Évite les e-mails en doublon des tirages aléatoires
     vus: set[str] = set()
-    for c in clients:
-        base, k = c.email, 1
-        while c.email in vus:
-            c.email = base.replace("@", f"{k}@")
+    for c in docs:
+        base, k = c["email"], 1
+        while c["email"] in vus:
+            c["email"] = base.replace("@", f"{k}@")
             k += 1
-        vus.add(c.email)
+        vus.add(c["email"])
+    clients = db.inserer_plusieurs("clients", docs)
 
     # ---------------------------------------------------------------- réservations (par chambre, séjours successifs)
-    resas: list[Reservation] = []
+    resas: list[dict] = []
     debut = auj - timedelta(days=150)
     limite = auj + timedelta(days=60)
     for ch in chs:
         if ch is hors_service:
             continue
-        appart = ch.type == "appartement"
+        appart = ch["type"] == "appartement"
         curseur = debut + timedelta(days=r.randint(0, 20))
         prec_en_sejour = False
         while curseur < limite:
@@ -215,7 +268,7 @@ def generer(db: Session, mot_de_passe: str, auteur: Utilisateur | None = None) -
             nombre = r.randint(1, 5) if type_s == "nuit" else r.randint(1, 3)
             depart = tarifs.depart_pour(type_s, curseur, nombre)
             cl = r.choice(clients)
-            adultes = r.randint(1, max(1, min(ch.capacite, 3)))
+            adultes = r.randint(1, max(1, min(ch["capacite"], 3)))
             lead = r.randint(0, 25)
             if depart < auj or (depart == auj and r.random() < .5):
                 statut = "depart"
@@ -231,271 +284,342 @@ def generer(db: Session, mot_de_passe: str, auteur: Utilisateur | None = None) -
             elif statut == "depart" and r.random() < .09:
                 statut = r.choice(["annulee", "no_show"])
             source = r.choices(["reception", "site", "telephone", "agence"], [38, 32, 22, 8])[0]
-            cree = datetime.combine(curseur, datetime.min.time()) - timedelta(days=lead) + timedelta(hours=r.randint(8, 18))
+            cree = debut_jour(curseur) - timedelta(days=lead) + timedelta(hours=r.randint(8, 18))
             if cree > maintenant:
                 cree = maintenant - timedelta(hours=r.randint(1, 20))
             if statut == "en_attente" and source == "site":
                 cree = maintenant - timedelta(hours=r.randint(1, 10))  # option encore valable (délai de 24 h)
             total = tarifs.prix_sejour(ch, type_s, curseur, depart)
-            res = Reservation(code="T" + secrets.token_hex(6), chambre_id=ch.id, client_id=cl.id, type_sejour=type_s, date_arrivee=curseur,
-                              date_depart=depart, nb_adultes=adultes, nb_enfants=r.choice([0, 0, 0, 1]) if ch.capacite > adultes else 0,
-                              statut=statut, source=source, montant_total=total, acompte_demande=-(-total * 30 // 100 // 100) * 100,
-                              demandes=r.choice(["", "", "Arrivée tardive", "Lit bébé", "Étage élevé", "Facture au nom de l'entreprise", ""]),
-                              cree_par_id=r.choice(receptions).id if source != "site" else None, cree_le=cree, is_test=True)
+            res = {"_ch": ch, "chambre_id": ch["id"], "client_id": cl["id"], "type_sejour": type_s, "date_arrivee": curseur,
+                   "date_depart": depart, "nb_adultes": adultes, "nb_enfants": r.choice([0, 0, 0, 1]) if ch["capacite"] > adultes else 0,
+                   "statut": statut, "source": source, "montant_total": total, "acompte_demande": -(-total * 30 // 100 // 100) * 100,
+                   "demandes": r.choice(["", "", "Arrivée tardive", "Lit bébé", "Étage élevé", "Facture au nom de l'entreprise", ""]),
+                   "checkin_at": None, "checkout_at": None, "checkin_par_id": None, "checkout_par_id": None,
+                   "cree_par_id": r.choice(receptions)["id"] if source != "site" else None, "cree_le": cree, "is_test": True}
             if statut in ("depart", "arrivee"):
-                res.checkin_at = datetime.combine(curseur, datetime.min.time()) + timedelta(hours=r.randint(13, 20))
-                res.checkin_par_id = r.choice(receptions).id
+                res["checkin_at"] = debut_jour(curseur) + timedelta(hours=r.randint(13, 20))
+                res["checkin_par_id"] = r.choice(receptions)["id"]
             if statut == "depart":
-                res.checkout_at = datetime.combine(depart, datetime.min.time()) + timedelta(hours=r.randint(8, 12))
-                res.checkout_par_id = r.choice(receptions).id
-            db.add(res)
+                res["checkout_at"] = debut_jour(depart) + timedelta(hours=r.randint(8, 12))
+                res["checkout_par_id"] = r.choice(receptions)["id"]
             resas.append(res)
             prec_en_sejour = statut == "arrivee" and depart == auj
             curseur = depart + timedelta(days=r.choice([0, 0, 1, 2, 3, 5, 8]))
-    db.flush()
-    # Codes de réservation séquentiels par ordre de création
-    for res in sorted(resas, key=lambda x: x.cree_le):
-        res.code = nouveau_code(db)
-        db.flush()
     for res in resas:
-        if res.statut == "arrivee":
-            res.chambre.statut = "occupee"
+        if res["statut"] == "arrivee":
+            statut_ch[res["chambre_id"]] = "occupee"
     # Deux chambres libres sans séjour dans les 4 prochains jours passent en maintenance
-    libres = [c for c in chs if c.statut == "libre" and not any(
-        y.chambre_id == c.id and y.statut in tarifs.STATUTS_BLOQUANTS and y.date_arrivee < auj + timedelta(days=4) and y.date_depart > auj
-        for y in resas)]
+    libres = [c for c in chs if statut_ch[c["id"]] == "libre" and not any(
+        y["chambre_id"] == c["id"] and y["statut"] in tarifs.STATUTS_BLOQUANTS and y["date_arrivee"] < auj + timedelta(days=4)
+        and y["date_depart"] > auj for y in resas)]
     for c in libres[:2]:
-        c.statut = "maintenance"
+        statut_ch[c["id"]] = "maintenance"
     # Arrivées du jour : transforme quelques réservations « confirmées » de la fenêtre en arrivées attendues aujourd'hui
-    futures = [x for x in resas if x.statut == "confirmee" and x.chambre.statut == "libre" and x.date_arrivee > auj]
-    deja = {x.chambre_id for x in resas if x.date_arrivee == auj}
+    futures = [x for x in resas if x["statut"] == "confirmee" and statut_ch[x["chambre_id"]] == "libre" and x["date_arrivee"] > auj]
+    deja = {x["chambre_id"] for x in resas if x["date_arrivee"] == auj}
     pris = 0
-    for x in sorted(futures, key=lambda x: x.date_arrivee):
-        if pris >= 3 or x.chambre_id in deja:
+    for x in sorted(futures, key=lambda x: x["date_arrivee"]):
+        if pris >= 3 or x["chambre_id"] in deja:
             continue
         # La séquence de la chambre doit rester cohérente : on ne décale que si aucune autre réservation ne gêne
-        avant = [y for y in resas if y.chambre_id == x.chambre_id and y is not x and y.statut in tarifs.STATUTS_BLOQUANTS
-                 and y.date_arrivee < x.date_depart and y.date_depart > auj]
+        avant = [y for y in resas if y["chambre_id"] == x["chambre_id"] and y is not x and y["statut"] in tarifs.STATUTS_BLOQUANTS
+                 and y["date_arrivee"] < x["date_depart"] and y["date_depart"] > auj]
         if not avant:
-            nuits = (x.date_depart - x.date_arrivee).days
-            x.date_arrivee, x.date_depart = auj, auj + timedelta(days=nuits)
-            x.montant_total = tarifs.prix_sejour(x.chambre, x.type_sejour, x.date_arrivee, x.date_depart)
-            x.cree_le = min(x.cree_le, maintenant - timedelta(days=2))
-            deja.add(x.chambre_id)
+            nuits = (x["date_depart"] - x["date_arrivee"]).days
+            x["date_arrivee"], x["date_depart"] = auj, auj + timedelta(days=nuits)
+            x["montant_total"] = tarifs.prix_sejour(x["_ch"], x["type_sejour"], x["date_arrivee"], x["date_depart"])
+            x["cree_le"] = min(x["cree_le"], maintenant - timedelta(days=2))
+            deja.add(x["chambre_id"])
             pris += 1
-
-    # ---------------------------------------------------------------- services, factures, paiements
-    agents = par_role("agent_etage")
-    def agent():
-        return r.choice(agents)
-
-    def paiement(montant, mode, quand, res, fac=None, en_ligne=False):
-        p = Paiement(reservation_id=res.id, facture_id=fac.id if fac else None, montant=montant, mode=mode,
-                     reference=f"T{r.randint(100000, 999999)}", statut="reussi", source="en_ligne" if en_ligne else "caisse",
-                     encaisse_par_id=None if en_ligne else r.choice(caissiers).id, cree_le=quand, is_test=True)
-        db.add(p)
-        return p
-
+    # Codes de réservation séquentiels par ordre de création, puis insertion en un seul lot
+    resas.sort(key=lambda x: x["cree_le"])
+    code_resa = _suite_numero("reservations", "code", "R", 5)
     for res in resas:
-        ch = res.chambre
-        reel = res.statut in ("depart", "arrivee")
+        res["code"] = code_resa()
+    inserees = db.inserer_plusieurs("reservations", [
+        {**{k: v for k, v in res.items() if k != "_ch"}, "date_arrivee": res["date_arrivee"].isoformat(), "date_depart": res["date_depart"].isoformat()}
+        for res in resas])
+    for res, d in zip(resas, inserees):
+        res["id"] = d["id"]
+
+    # ---------------------------------------------------------------- prestations, factures, paiements (préparés en mémoire)
+    agents = par_role("agent_etage")
+    agent = lambda: r.choice(agents)  # noqa: E731
+    articles = db.liste("articles_minibar", {"actif": True}, [("_id", db.ASC)])
+    taxe = int(reglages.lire("taxe_sejour") or 0)
+    numero_fac, numero_pro = _suite_numero("factures", "numero", "FAC", 4), _suite_numero("factures", "numero", "PRO", 4)
+
+    def minibar_lignes() -> list[dict]:
+        """Dotation standard du mini-bar : quantité avant = quantité après = dotation."""
+        return [{"article_id": a["id"], "article": a["nom"], "qte_avant": a["dotation"], "qte_apres": a["dotation"], "prix": a["prix"]} for a in articles]
+
+    def svc(ch, type_s, jour, res, assigne, notes="", lignes=None) -> dict:
+        """Prépare une fiche de service (jour = objet date, converti à l'insertion)."""
+        if lignes is None:
+            lignes = minibar_lignes() if type_s == "minibar" else []
+        return {"chambre_id": ch["id"], "reservation_id": res["id"] if res else None, "type": type_s, "statut": "a_faire",
+                "assigne_id": assigne["id"] if assigne else None, "lignes": lignes, "montant": _montant(type_s, lignes), "notes": notes,
+                "date_prevue": jour, "debut_at": None, "fin_at": None, "facture_id": None, "cree_le": maintenant, "is_test": True, "_ch": ch}
+
+    def paiement(montant, mode, quand, res, en_ligne=False) -> dict:
+        """Prépare un paiement (rattaché plus tard à sa facture si elle existe)."""
+        return {"reservation_id": res["id"], "facture_id": None, "montant": montant, "mode": mode, "reference": f"T{r.randint(100000, 999999)}",
+                "statut": "reussi", "source": "en_ligne" if en_ligne else "caisse",
+                "encaisse_par_id": None if en_ligne else r.choice(caissiers)["id"], "cree_le": quand, "is_test": True}
+
+    lots = []  # un lot par réservation : prestations, facture éventuelle, paiements
+    for res in resas:
+        ch = res["_ch"]
+        lot = {"res": res, "services": [], "facture": None, "paiements": []}
+        reel = res["statut"] in ("depart", "arrivee")
+        services = lot["services"]
         # Prestations réalisées pendant le séjour
-        svc: list[ServiceChambre] = []
         if reel:
-            jour_s = min(res.date_arrivee + timedelta(days=1), auj)
-            if "minibar" in ch.commodites and r.random() < .65:
-                lignes = lignes_minibar_initiales(db)
+            jour_s = min(res["date_arrivee"] + timedelta(days=1), auj)
+            if "minibar" in ch["commodites"] and r.random() < .65:
+                lignes = minibar_lignes()
                 for l in lignes:
                     l["qte_apres"] = max(0, l["qte_avant"] - r.choice([0, 0, 1, 1, 2]))
-                s = creer_service(db, ch, "minibar", jour_s, res.id, agent(), "Inventaire mini-bar", lignes, True)
-                svc.append(s)
+                services.append(svc(ch, "minibar", jour_s, res, agent(), "Inventaire mini-bar", lignes))
             if r.random() < .3:
-                pieces = r.randint(2, 8)
-                lignes = [{"libelle": "Chemise / pantalon repassé", "quantite": pieces, "pu": 500}]
-                svc.append(creer_service(db, ch, "repassage", jour_s, res.id, agent(), "", lignes, True))
+                services.append(svc(ch, "repassage", jour_s, res, agent(), "", [{"libelle": "Chemise / pantalon repassé", "quantite": r.randint(2, 8), "pu": 500}]))
             if r.random() < .12:
-                svc.append(creer_service(db, ch, "blanchisserie", jour_s, res.id, agent(), "", [{"libelle": "Lessive complète", "quantite": 1, "pu": 3500}], True))
+                services.append(svc(ch, "blanchisserie", jour_s, res, agent(), "", [{"libelle": "Lessive complète", "quantite": 1, "pu": 3500}]))
             if r.random() < .18:
-                svc.append(creer_service(db, ch, "room_service", jour_s, res.id, agent(), "Repas en chambre", [{"libelle": "Plat du jour et boisson", "quantite": r.randint(1, 3), "pu": 4500}], True))
-            if res.statut == "depart" or r.random() < .5:
-                svc.append(creer_service(db, ch, "menage", jour_s, res.id, agent(), "Ménage quotidien", None, True))
-            for s in svc:
-                s.montant = calculer_montant(s.type, s.lignes)
-                if res.statut == "depart" or s.date_prevue < auj:
-                    s.statut = "termine"
-                    s.debut_at = datetime.combine(s.date_prevue, datetime.min.time()) + timedelta(hours=9)
-                    s.fin_at = s.debut_at + timedelta(minutes=r.randint(20, 55))
-                s.cree_le = datetime.combine(s.date_prevue, datetime.min.time())
-            if res.statut == "depart":
-                fin = res.date_depart
-                m = creer_service(db, ch, "menage", fin, res.id, agent(), "Remise en état après départ", None, True)
-                m.cree_le = datetime.combine(fin, datetime.min.time()) + timedelta(hours=12)
-                if fin < auj or r.random() < .5:
-                    m.statut, m.debut_at = "termine", datetime.combine(fin, datetime.min.time()) + timedelta(hours=13)
-                    m.fin_at = m.debut_at + timedelta(minutes=r.randint(25, 50))
-        db.flush()
-        # Facture et paiements
-        if res.statut == "depart":
-            lignes, services = lignes_reservation(db, res, True)
-            fac = Facture(numero=tarifs.numero_facture(db, "facture"), type="facture", statut="emise", reservation_id=res.id,
-                          client_id=res.client_id, date_emission=res.date_depart, lignes=lignes, tva_taux=18,
-                          emis_par_id=r.choice(caissiers).id, is_test=True, cree_le=res.checkout_at)
-            db.add(fac)
-            db.flush()
+                services.append(svc(ch, "room_service", jour_s, res, agent(), "Repas en chambre", [{"libelle": "Plat du jour et boisson", "quantite": r.randint(1, 3), "pu": 4500}]))
+            if res["statut"] == "depart" or r.random() < .5:
+                services.append(svc(ch, "menage", jour_s, res, agent(), "Ménage quotidien"))
             for s in services:
-                s.facture_id = fac.id
-            total = tarifs.total_facture(lignes, 0, 18)["total_ttc"]
+                if res["statut"] == "depart" or s["date_prevue"] < auj:
+                    s["statut"] = "termine"
+                    s["debut_at"] = debut_jour(s["date_prevue"]) + timedelta(hours=9)
+                    s["fin_at"] = s["debut_at"] + timedelta(minutes=r.randint(20, 55))
+                s["cree_le"] = debut_jour(s["date_prevue"])
+            if res["statut"] == "depart":
+                fin = res["date_depart"]
+                m = svc(ch, "menage", fin, res, agent(), "Remise en état après départ")
+                m["cree_le"] = debut_jour(fin) + timedelta(hours=12)
+                if fin < auj or r.random() < .5:
+                    m["statut"], m["debut_at"] = "termine", debut_jour(fin) + timedelta(hours=13)
+                    m["fin_at"] = m["debut_at"] + timedelta(minutes=r.randint(25, 50))
+                services.append(m)
+        # Facture et paiements
+        if res["statut"] == "depart":
+            base = _lignes_hebergement(res, ch, taxe)
+            facturables = [s for s in services if s["statut"] == "termine" and s["montant"] > 0]
+            total = tarifs.total_facture(base + [_ligne_service(s, ch) for s in facturables], 0, 18)["total_ttc"]
             mode = r.choices(["especes", "orange_money", "moov_money", "carte", "virement", "wave"], [30, 28, 14, 14, 8, 6])[0]
             sort = r.random()
-            if res.source == "site" or (r.random() < .4):
-                acompte = min(total, res.acompte_demande)
-                paiement(acompte, r.choice(["orange_money", "moov_money", "wave", "carte"]), res.cree_le + timedelta(minutes=r.randint(5, 600)), res, fac, res.source == "site")
+            pays = []
+            if res["source"] == "site" or (r.random() < .4):
+                acompte = min(total, res["acompte_demande"])
+                pays.append(paiement(acompte, r.choice(["orange_money", "moov_money", "wave", "carte"]),
+                                     res["cree_le"] + timedelta(minutes=r.randint(5, 600)), res, res["source"] == "site"))
                 total_paye = acompte
             else:
                 total_paye = 0
             reste = total - total_paye
             if sort < .88:
                 if reste:
-                    paiement(reste, mode, res.checkout_at, res, fac)
+                    pays.append(paiement(reste, mode, res["checkout_at"], res))
             elif sort < .95:
                 partie = round(reste * .6 / 500) * 500
                 if partie:
-                    paiement(partie, mode, res.checkout_at, res, fac)
-            db.flush()
-            recalculer_statut(db, fac)
-        elif res.statut == "arrivee":
-            total = res.montant_total
+                    pays.append(paiement(partie, mode, res["checkout_at"], res))
+            paye = sum(p["montant"] for p in pays)
+            lot["paiements"] = pays
+            lot["facture"] = {"numero": numero_fac(), "type": "facture", "base": base, "services": facturables, "date": res["date_depart"],
+                              "emis_par_id": r.choice(caissiers)["id"], "cree_le": res["checkout_at"],
+                              "statut": "payee" if total > 0 and paye >= total else "partielle" if paye > 0 else "emise"}
+        elif res["statut"] == "arrivee":
+            total = res["montant_total"]
             if r.random() < .55:
-                paiement(total if r.random() < .4 else min(total, res.acompte_demande), r.choice(["especes", "orange_money", "carte", "wave"]), res.checkin_at, res)
-        elif res.statut == "confirmee":
-            if res.source == "site" or r.random() < .55:
-                paiement(res.acompte_demande, r.choice(["orange_money", "moov_money", "wave", "carte"]), res.cree_le + timedelta(minutes=r.randint(5, 400)), res, None, res.source == "site")
+                lot["paiements"].append(paiement(total if r.random() < .4 else min(total, res["acompte_demande"]),
+                                                 r.choice(["especes", "orange_money", "carte", "wave"]), res["checkin_at"], res))
+        elif res["statut"] == "confirmee":
+            if res["source"] == "site" or r.random() < .55:
+                lot["paiements"].append(paiement(res["acompte_demande"], r.choice(["orange_money", "moov_money", "wave", "carte"]),
+                                                 res["cree_le"] + timedelta(minutes=r.randint(5, 400)), res, res["source"] == "site"))
             if r.random() < .25:
-                lignes, _ = lignes_reservation(db, res, False)
-                db.add(Facture(numero=tarifs.numero_facture(db, "proforma"), type="proforma", statut="proforma", reservation_id=res.id,
-                               client_id=res.client_id, lignes=lignes, tva_taux=18, emis_par_id=r.choice(receptions).id,
-                               date_emission=min(auj, res.cree_le.date()), is_test=True, cree_le=res.cree_le))
-                db.flush()
-        db.flush()
-    # Chambres dont le départ est prévu aujourd'hui ou déjà parties aujourd'hui : en nettoyage avec ménage à faire
+                lot["facture"] = {"numero": numero_pro(), "type": "proforma", "base": _lignes_hebergement(res, ch, taxe), "services": [],
+                                  "date": min(auj, res["cree_le"].date()), "emis_par_id": r.choice(receptions)["id"], "cree_le": res["cree_le"],
+                                  "statut": "proforma"}
+        lots.append(lot)
+    # Chambres en maintenance : fiche de maintenance ; chambres dont le départ a lieu aujourd'hui : nettoyage
+    tous_services = [s for lot in lots for s in lot["services"]]
     for ch in chs:
-        if ch.statut == "maintenance":
-            creer_service(db, ch, "maintenance", auj, None, par_role("maintenance")[0], "Climatiseur à vérifier / fuite robinet", [], True)
+        if statut_ch[ch["id"]] == "maintenance":
+            tous_services.append(svc(ch, "maintenance", auj, None, par_role("maintenance")[0], "Climatiseur à vérifier / fuite robinet", []))
     for res in resas:
-        if res.statut == "depart" and res.date_depart == auj and res.chambre.statut == "libre":
-            res.chambre.statut = "nettoyage"
-    db.flush()
+        if res["statut"] == "depart" and res["date_depart"] == auj and statut_ch[res["chambre_id"]] == "libre":
+            statut_ch[res["chambre_id"]] = "nettoyage"
+
+    # Insertion : 1) prestations (ids connus pour les lignes de facture), 2) factures, 3) lien prestation → facture, 4) paiements
+    ins = db.inserer_plusieurs("services", [
+        {**{k: v for k, v in s.items() if k != "_ch"}, "date_prevue": s["date_prevue"].isoformat()} for s in tous_services])
+    for s, d in zip(tous_services, ins):
+        s["id"] = d["id"]
+    docs_fac, lots_fac = [], []
+    for lot in lots:
+        f = lot["facture"]
+        if not f:
+            continue
+        res = lot["res"]
+        lignes = f["base"] + [_ligne_service(s, res["_ch"]) for s in f["services"]]
+        docs_fac.append({"numero": f["numero"], "type": f["type"], "statut": f["statut"], "reservation_id": res["id"],
+                         "client_id": res["client_id"], "date_emission": f["date"].isoformat(), "lignes": lignes, "remise": 0, "tva_taux": 18,
+                         "total_ttc": tarifs.total_facture(lignes, 0, 18)["total_ttc"], "notes": "", "emis_par_id": f["emis_par_id"],
+                         "cree_le": f["cree_le"], "is_test": True})
+        lots_fac.append(lot)
+    factures = db.inserer_plusieurs("factures", docs_fac)
+    # Lien prestation → facture : une requête par facture qui contient des prestations
+    for lot, d in zip(lots_fac, factures):
+        lot["facture_id"] = d["id"]
+        ids_serv = [s["id"] for s in lot["facture"]["services"]]
+        if ids_serv:
+            db.maj_plusieurs("services", {"_id": {"$in": ids_serv}}, {"facture_id": d["id"]})
+    docs_pay = []
+    for lot in lots:
+        for p in lot["paiements"]:
+            if lot["facture"] and lot["facture"]["type"] == "facture":
+                p["facture_id"] = lot["facture_id"]  # paiements d'une facture émise : rattachés à elle
+            docs_pay.append(p)
+    db.inserer_plusieurs("paiements", docs_pay)
+    # États finaux des chambres (une requête par état)
+    for etat_ch in ("occupee", "nettoyage", "maintenance", "hors_service"):
+        ids = [i for i, s in statut_ch.items() if s == etat_ch]
+        if ids:
+            db.maj_plusieurs("chambres", {"_id": {"$in": ids}}, {"statut": etat_ch})
 
     # ---------------------------------------------------------------- messagerie
-    avec_resa = [x for x in resas if x.statut in ("arrivee", "confirmee", "depart")]
+    def message(direction, corps, envoye, auteur_id=None, distribue=None, lu=None, reponse_a_id=None) -> dict:
+        """Prépare un message (conversation_id ajouté après l'insertion des conversations)."""
+        return {"direction": direction, "auteur_id": auteur_id, "corps": corps, "media_url": "", "media_type": "", "media_nom": "",
+                "reponse_a_id": reponse_a_id, "modele": "", "transfere": False, "envoye_at": envoye, "distribue_at": distribue,
+                "lu_at": lu, "echec_at": None, "is_test": True}
+
+    avec_resa = [x for x in resas if x["statut"] in ("arrivee", "confirmee", "depart")]
     choisis = r.sample(avec_resa, min(24, len(avec_resa)))
     deja_client: set[int] = set()
-    n_conv = 0
+    plans = []  # une conversation + ses messages (phase 1) + une éventuelle réponse (phase 2, qui cite le 2e message)
     for res in choisis:
-        if res.client_id in deja_client:
+        if res["client_id"] in deja_client:
             continue
-        deja_client.add(res.client_id)
+        deja_client.add(res["client_id"])
         q, rep = r.choice(CONVERSATIONS)
         t0 = maintenant - timedelta(days=r.randint(0, 9), hours=r.randint(0, 20))
         canal = r.choice(["whatsapp", "reception", "site", "reception"])
-        conv = Conversation(type="client", client_id=res.client_id, canal=canal, is_test=True, cree_le=t0,
-                            groupes=r.choice([[], [], ["VIP"], ["Séjour longue durée"], ["Entreprise"], ["À rappeler"]]))
-        db.add(conv)
-        db.flush()
-        m1 = Message(conversation_id=conv.id, direction="entrant", corps=q, envoye_at=t0, is_test=True)
-        db.add(m1)
-        non_lu = r.random() < .4
-        if not non_lu:
-            m1.distribue_at = m1.lu_at = t0 + timedelta(minutes=2)
+        conv = {"type": "client", "client_id": res["client_id"], "titre": "", "visiteur_telephone": "", "visiteur_email": "", "canal": canal,
+                "groupes": r.choice([[], [], ["VIP"], ["Séjour longue durée"], ["Entreprise"], ["À rappeler"]]), "bloque": False,
+                "alerte_gerant": True, "dernier_message_at": t0, "cree_le": t0, "is_test": True}
+        m1 = message("entrant", q, t0)
+        msgs, reply = [m1], None
+        if not (r.random() < .4):  # message déjà lu et répondu
+            m1["distribue_at"] = m1["lu_at"] = t0 + timedelta(minutes=2)
             t1 = t0 + timedelta(minutes=r.randint(3, 40))
-            m2 = Message(conversation_id=conv.id, direction="sortant", auteur_id=r.choice(receptions).id, corps=rep, envoye_at=t1,
-                         distribue_at=t1 + timedelta(seconds=20), lu_at=t1 + timedelta(minutes=5) if r.random() < .7 else None, is_test=True)
-            db.add(m2)
-            db.flush()
+            msgs.append(message("sortant", rep, t1, r.choice(receptions)["id"], t1 + timedelta(seconds=20),
+                                t1 + timedelta(minutes=5) if r.random() < .7 else None))
             if r.random() < .5:
                 t2 = t1 + timedelta(minutes=r.randint(10, 300))
-                db.add(Message(conversation_id=conv.id, direction="entrant", corps=r.choice(["Merci beaucoup !", "D'accord, c'est noté.", "Parfait, à bientôt."]),
-                               envoye_at=t2, reponse_a_id=m2.id, distribue_at=t2, lu_at=None if r.random() < .3 else t2 + timedelta(minutes=1), is_test=True))
+                reply = message("entrant", r.choice(["Merci beaucoup !", "D'accord, c'est noté.", "Parfait, à bientôt."]), t2,
+                                distribue=t2, lu=None if r.random() < .3 else t2 + timedelta(minutes=1))
                 t1 = t2
-            conv.dernier_message_at = t1
-        else:
-            conv.dernier_message_at = t0
-        n_conv += 1
+            conv["dernier_message_at"] = t1
+        plans.append({"conv": conv, "msgs": msgs, "reply": reply})
     for nom, contact, texte in VISITEURS:
         t0 = maintenant - timedelta(hours=r.randint(1, 50))
         est_mail = "@" in contact
-        conv = Conversation(type="client", titre=nom, canal="site", jeton_visiteur=secrets.token_urlsafe(24), is_test=True, cree_le=t0,
-                            visiteur_email=contact if est_mail else "", visiteur_telephone="" if est_mail else contact, dernier_message_at=t0)
-        db.add(conv)
-        db.flush()
-        db.add(Message(conversation_id=conv.id, direction="entrant", corps=texte, envoye_at=t0, is_test=True))
-        n_conv += 1
+        conv = {"type": "client", "client_id": None, "titre": nom, "visiteur_telephone": "" if est_mail else contact,
+                "visiteur_email": contact if est_mail else "", "jeton_visiteur": secrets.token_urlsafe(24), "canal": "site", "groupes": [],
+                "bloque": False, "alerte_gerant": True, "dernier_message_at": t0, "cree_le": t0, "is_test": True}
+        plans.append({"conv": conv, "msgs": [message("entrant", texte, t0)], "reply": None})
+    convs = db.inserer_plusieurs("conversations", [p["conv"] for p in plans])
+    phase1 = []
+    for p, c in zip(plans, convs):
+        for m in p["msgs"]:
+            m["conversation_id"] = c["id"]
+            phase1.append(m)
     # Canaux d'équipe (créés au démarrage, non test) : messages de test signés par le personnel de test
-    for conv in db.query(Conversation).filter(Conversation.type == "equipe"):
-        for i, texte in enumerate(CANAL_MESSAGES.get(conv.titre, [])):
-            auteurs = [u for u in pers if not conv.groupes or u.role in conv.groupes] or pers
+    for conv in db.liste("conversations", {"type": "equipe"}):
+        dernier = conv.get("dernier_message_at") or maintenant
+        for texte in CANAL_MESSAGES.get(conv.get("titre"), []):
+            auteurs = [u for u in pers if not conv.get("groupes") or u["role"] in conv["groupes"]] or pers
             t = maintenant - timedelta(hours=r.randint(2, 70))
-            db.add(Message(conversation_id=conv.id, direction="sortant", auteur_id=r.choice(auteurs).id, corps=texte, envoye_at=t,
-                           distribue_at=t, is_test=True))
-            conv.dernier_message_at = max(conv.dernier_message_at, t)
+            m = message("sortant", texte, t, r.choice(auteurs)["id"], t)
+            m["conversation_id"] = conv["id"]
+            phase1.append(m)
+            dernier = max(dernier, t)
+        db.maj("conversations", conv["id"], {"dernier_message_at": dernier})
+    inseres = db.inserer_plusieurs("messages", phase1)
+    ids_msg = {id(m): d["id"] for m, d in zip(phase1, inseres)}
+    # Phase 2 : les réponses citent le message de l'hôtel (2e message de la conversation)
+    reponses = []
+    for p, c in zip(plans, convs):
+        if p["reply"]:
+            p["reply"]["conversation_id"] = c["id"]
+            p["reply"]["reponse_a_id"] = ids_msg[id(p["msgs"][1])]
+            reponses.append(p["reply"])
+    db.inserer_plusieurs("messages", reponses)
 
     # ---------------------------------------------------------------- pointages et planning
+    pointages, plannings = [], []
     for u in pers:
         for j in range(1, 15):
             jour = auj - timedelta(days=j)
             if jour.weekday() == 6 and r.random() < .7:
                 continue
-            h = {"receptionniste": r.choice([6, 14, 22]), "gouvernante": 7}.get(u.role, r.choice([7, 7, 8]))
-            d = datetime.combine(jour, datetime.min.time()) + timedelta(hours=h, minutes=r.randint(0, 20))
-            db.add(Pointage(utilisateur_id=u.id, debut=d, fin=d + timedelta(hours=r.choice([8, 8, 9]), minutes=r.randint(0, 25)), is_test=True))
-        if u.role not in ("admin",) and maintenant.hour >= 8 and r.random() < .75:
-            db.add(Pointage(utilisateur_id=u.id, debut=maintenant - timedelta(hours=r.randint(1, 6)), fin=None, is_test=True))
+            h = {"receptionniste": r.choice([6, 14, 22]), "gouvernante": 7}.get(u["role"], r.choice([7, 7, 8]))
+            d = debut_jour(jour) + timedelta(hours=h, minutes=r.randint(0, 20))
+            pointages.append({"utilisateur_id": u["id"], "debut": d, "fin": d + timedelta(hours=r.choice([8, 8, 9]), minutes=r.randint(0, 25)), "is_test": True})
+        if u["role"] not in ("admin",) and maintenant.hour >= 8 and r.random() < .75:
+            pointages.append({"utilisateur_id": u["id"], "debut": maintenant - timedelta(hours=r.randint(1, 6)), "fin": None, "is_test": True})
         lundi = auj - timedelta(days=auj.weekday() + 7)
         repos = r.randint(0, 6)
         for k in range(21):
             jour = lundi + timedelta(days=k)
-            eq = "repos" if k % 7 == repos else "nuit" if u.role == "receptionniste" and u.prenom == "Désiré" else r.choice(["matin", "matin", "apres_midi"])
-            db.add(Planning(utilisateur_id=u.id, jour=jour, equipe=eq, is_test=True))
+            eq = "repos" if k % 7 == repos else "nuit" if u["role"] == "receptionniste" and u["prenom"] == "Désiré" else r.choice(["matin", "matin", "apres_midi"])
+            plannings.append({"utilisateur_id": u["id"], "jour": jour.isoformat(), "equipe": eq, "is_test": True})
+    db.inserer_plusieurs("pointages", pointages)
+    db.inserer_plusieurs("plannings", plannings)
 
-    db.add(Audit(utilisateur_id=auteur.id if auteur else None, action="donnees_test_generees"))
-    db.commit()
-    return etat(db)
+    db.inserer("audit", {"utilisateur_id": auteur["id"] if auteur else None, "action": "donnees_test_generees", "detail": "", "cree_le": maintenant})
+    return etat()
 
 
-def supprimer(db: Session) -> dict:
+def supprimer() -> dict:
     """Supprime UNIQUEMENT les données de test (jamais les données réelles). Retourne les compteurs supprimés et conservés."""
-    avant = etat(db)
-    ids = lambda m: [i for (i,) in db.query(m.id).filter(m.is_test.is_(True))]  # noqa: E731
-    resa_test, fac_test = ids(Reservation), ids(Facture)
-    conv_test = ids(Conversation)
+    avant = etat()
+    ids = lambda col: [d["id"] for d in db.liste(col, {"is_test": True})]  # noqa: E731
+    resa_test, fac_test, conv_test = ids("reservations"), ids("factures"), ids("conversations")
 
-    # Messages (y compris ceux postés dans une conversation de test par un compte réel)
-    db.execute(update(Message).where(or_(Message.is_test.is_(True), Message.conversation_id.in_(conv_test))).values(reponse_a_id=None))
-    db.query(Message).filter(or_(Message.is_test.is_(True), Message.conversation_id.in_(conv_test))).delete(synchronize_session=False)
-    db.query(Conversation).filter(Conversation.is_test.is_(True)).delete(synchronize_session=False)
+    # Messages (y compris ceux postés dans une conversation de test par un compte réel) ; les réponses réelles qui les citaient sont détachées
+    cond_msg = {"$or": [{"is_test": True}, {"conversation_id": {"$in": conv_test}}]}
+    msg_ids = [d["id"] for d in db.liste("messages", cond_msg)]
+    db.maj_plusieurs("messages", {"reponse_a_id": {"$in": msg_ids}}, {"reponse_a_id": None})
+    db.supprimer("messages", cond_msg)
+    db.supprimer("conversations", {"is_test": True})
     # Paiements, prestations, factures, réservations
-    db.query(Paiement).filter(or_(Paiement.is_test.is_(True), Paiement.reservation_id.in_(resa_test), Paiement.facture_id.in_(fac_test))).delete(synchronize_session=False)
-    db.execute(update(ServiceChambre).where(ServiceChambre.facture_id.in_(fac_test)).values(facture_id=None))
-    db.query(ServiceChambre).filter(or_(ServiceChambre.is_test.is_(True), ServiceChambre.reservation_id.in_(resa_test))).delete(synchronize_session=False)
-    db.query(Facture).filter(or_(Facture.is_test.is_(True), Facture.reservation_id.in_(resa_test))).delete(synchronize_session=False)
-    db.query(Reservation).filter(Reservation.is_test.is_(True)).delete(synchronize_session=False)
-    # Personnel : pointages et plannings d'abord, puis références dans les données réelles mises à NULL
-    users_test = ids(Utilisateur)
-    db.query(Pointage).filter(or_(Pointage.is_test.is_(True), Pointage.utilisateur_id.in_(users_test))).delete(synchronize_session=False)
-    db.query(Planning).filter(or_(Planning.is_test.is_(True), Planning.utilisateur_id.in_(users_test))).delete(synchronize_session=False)
-    from .models import LectureConversation
-    db.query(LectureConversation).filter(LectureConversation.utilisateur_id.in_(users_test)).delete(synchronize_session=False)
-    for modele, col in ((Reservation, "checkin_par_id"), (Reservation, "checkout_par_id"), (Reservation, "cree_par_id"), (Facture, "emis_par_id"),
-                        (Paiement, "encaisse_par_id"), (ServiceChambre, "assigne_id"), (Message, "auteur_id"), (Audit, "utilisateur_id")):
-        db.execute(update(modele).where(getattr(modele, col).in_(users_test)).values({col: None}))
-    db.query(Utilisateur).filter(Utilisateur.is_test.is_(True)).delete(synchronize_session=False)
+    db.supprimer("paiements", {"$or": [{"is_test": True}, {"reservation_id": {"$in": resa_test}}, {"facture_id": {"$in": fac_test}}]})
+    db.maj_plusieurs("services", {"facture_id": {"$in": fac_test}}, {"facture_id": None})
+    db.supprimer("services", {"$or": [{"is_test": True}, {"reservation_id": {"$in": resa_test}}]})
+    db.supprimer("factures", {"$or": [{"is_test": True}, {"reservation_id": {"$in": resa_test}}]})
+    db.supprimer("reservations", {"is_test": True})
+    # Personnel : pointages et plannings d'abord, puis références dans les données réelles remises à vide
+    users_test = ids("utilisateurs")
+    db.supprimer("pointages", {"$or": [{"is_test": True}, {"utilisateur_id": {"$in": users_test}}]})
+    db.supprimer("plannings", {"$or": [{"is_test": True}, {"utilisateur_id": {"$in": users_test}}]})
+    db.supprimer("lectures_conversations", {"utilisateur_id": {"$in": users_test}})
+    for collection, champ in (("reservations", "checkin_par_id"), ("reservations", "checkout_par_id"), ("reservations", "cree_par_id"),
+                              ("factures", "emis_par_id"), ("paiements", "encaisse_par_id"), ("services", "assigne_id"),
+                              ("messages", "auteur_id"), ("audit", "utilisateur_id")):
+        db.maj_plusieurs(collection, {champ: {"$in": users_test}}, {champ: None})
+    db.supprimer("utilisateurs", {"is_test": True})
     # Clients et chambres de test : conservés seulement s'ils servent à des données réelles
-    utilises_cl = {i for (i,) in db.query(Reservation.client_id).distinct()} | {i for (i,) in db.query(Facture.client_id).distinct()} | \
-        {i for (i,) in db.query(Conversation.client_id).filter(Conversation.client_id.isnot(None)).distinct()}
-    db.query(Client).filter(Client.is_test.is_(True), ~Client.id.in_(utilises_cl or [0])).delete(synchronize_session=False)
-    utilises_ch = {i for (i,) in db.query(Reservation.chambre_id).distinct()} | {i for (i,) in db.query(ServiceChambre.chambre_id).distinct()}
-    db.query(Chambre).filter(Chambre.is_test.is_(True), ~Chambre.id.in_(utilises_ch or [0])).delete(synchronize_session=False)
-    db.add(Audit(action="donnees_test_supprimees"))
-    db.commit()
-    apres = etat(db)
+    utilises_cl = set(db.col("reservations").distinct("client_id")) | set(db.col("factures").distinct("client_id")) | \
+        {i for i in db.col("conversations").distinct("client_id") if i is not None}
+    db.supprimer("clients", {"is_test": True, "_id": {"$nin": list(utilises_cl)}})
+    utilises_ch = set(db.col("reservations").distinct("chambre_id")) | set(db.col("services").distinct("chambre_id"))
+    db.supprimer("chambres", {"is_test": True, "_id": {"$nin": list(utilises_ch)}})
+    db.inserer("audit", {"utilisateur_id": None, "action": "donnees_test_supprimees", "detail": "", "cree_le": db.maintenant()})
+    apres = etat()
     return {"supprimees": {k: avant[k] - apres[k] for k in avant}, "conservees": {k: v for k, v in apres.items() if v}}

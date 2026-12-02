@@ -9,11 +9,9 @@ from datetime import datetime, timedelta
 import jwt
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.orm import Session
 
 from . import config
-from .db import get_db
-from .models import Utilisateur
+from . import db as mongo
 
 # ------------------------------------------------------------------ rôles
 ROLES = {
@@ -69,9 +67,9 @@ PERMS: dict[str, dict[str, list[str]]] = {
 }
 
 
-def voit_identites(user: Utilisateur | None) -> bool:
+def voit_identites(user: dict | None) -> bool:
     """Vrai si l'utilisateur peut voir les vraies identités (sinon : identités anonymisées)."""
-    return bool(user and user.role in ROLES_IDENTITES)
+    return bool(user and user["role"] in ROLES_IDENTITES)
 
 
 def droits_de(role: str) -> dict[str, dict[str, bool]]:
@@ -110,27 +108,25 @@ def mot_de_passe_valide(mdp: str) -> str | None:
 
 
 # ------------------------------------------------------------------ jetons de session
-def creer_jeton(user: Utilisateur) -> str:
+def creer_jeton(user: dict) -> str:
     """Jeton signé (JWT HS256) valable SESSION_HEURES heures."""
     exp = datetime.utcnow() + timedelta(hours=config.SESSION_HEURES)
-    return jwt.encode({"sub": str(user.id), "role": user.role, "exp": exp}, config.SECRET_KEY, algorithm="HS256")
+    return jwt.encode({"sub": str(user["id"]), "role": user["role"], "exp": exp}, config.SECRET_KEY, algorithm="HS256")
 
 
 _bearer = HTTPBearer(auto_error=False)
 
 
-def utilisateur_courant(
-    cred: HTTPAuthorizationCredentials | None = Depends(_bearer), db: Session = Depends(get_db)
-) -> Utilisateur:
+def utilisateur_courant(cred: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> dict:
     """Dépendance : retourne l'utilisateur connecté ou répond 401."""
     if not cred:
         raise HTTPException(401, "Connexion requise.")
     try:
         data = jwt.decode(cred.credentials, config.SECRET_KEY, algorithms=["HS256"])
-        user = db.get(Utilisateur, int(data["sub"]))
+        user = mongo.get("utilisateurs", int(data["sub"]))
     except Exception:
         raise HTTPException(401, "Session expirée : reconnectez-vous.")
-    if not user or not user.actif:
+    if not user or not user.get("actif"):
         raise HTTPException(401, "Compte désactivé ou introuvable.")
     return user
 
@@ -139,8 +135,8 @@ def exiger(module: str, ecriture: bool = False):
     """Fabrique une dépendance qui vérifie le droit de lecture (ou d'écriture) sur un module."""
     cle = "ecriture" if ecriture else "lecture"
 
-    def _verif(user: Utilisateur = Depends(utilisateur_courant)) -> Utilisateur:
-        if user.role not in PERMS[module][cle]:
+    def _verif(user: dict = Depends(utilisateur_courant)) -> dict:
+        if user["role"] not in PERMS[module][cle]:
             raise HTTPException(403, "Votre rôle n'a pas accès à cette fonction.")
         return user
 

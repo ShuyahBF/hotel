@@ -1,4 +1,4 @@
-"""Point d'entrée du serveur : tables, données de base, routes, fichiers envoyés et site (React compilé)."""
+"""Point d'entrée du serveur : index MongoDB, données de base, routes, fichiers envoyés et site (React compilé)."""
 import logging
 import secrets
 from contextlib import asynccontextmanager
@@ -7,9 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config, donnees_test, seed_base
-from .db import Base, SessionLocal, engine
-from .models import Chambre
+from . import config, db, donnees_test, seed_base
 from .routes import (admin_test, auth, chambres, clients, factures, messagerie, paiements, parametres, personnel, public,
                      reservations, services, stats)
 
@@ -18,14 +16,13 @@ log = logging.getLogger("hotel")
 
 @asynccontextmanager
 async def cycle_de_vie(_: FastAPI):
-    """Au démarrage : crée les tables, les données de base et (première fois seulement) les données de test."""
-    Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        seed_base.creer_base(db)
-        if config.SEED_TEST_AU_DEMARRAGE and db.query(Chambre).count() == 0:
-            mdp = "Demo" + secrets.token_urlsafe(7) + "5"
-            donnees_test.generer(db, mdp)
-            log.warning("=== Données de test générées. Mot de passe des comptes @hotel-demo.test : %s ===", mdp)
+    """Au démarrage : crée les index, les données de base et (première fois seulement) les données de test."""
+    db.creer_index()
+    seed_base.creer_base()
+    if config.SEED_TEST_AU_DEMARRAGE and db.compter("chambres") == 0:
+        mdp = "Demo" + secrets.token_urlsafe(7) + "5"
+        donnees_test.generer(mdp)
+        log.warning("=== Données de test générées. Mot de passe des comptes @hotel-demo.test : %s ===", mdp)
     yield
 
 

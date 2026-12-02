@@ -1,168 +1,230 @@
-"""Conversion des lignes de la base en JSON, avec anonymisation selon le rôle de l'utilisateur."""
+"""Conversion des documents MongoDB en JSON pour l'API, avec anonymisation selon le rôle de l'utilisateur.
+
+Pour les LISTES, utilisez les fonctions « en lot » (s_reservations, s_factures, s_services, s_paiements) : elles chargent
+chambres, clients, personnel et sommes d'un seul coup (une requête par collection, jamais une requête par ligne)."""
 import re
 from datetime import date, datetime
 
-from sqlalchemy import func
-from sqlalchemy.orm import Session
-
+from . import db
 from .anonymisation import masque, nom_client, nom_personnel
-from .models import (Chambre, Client, Conversation, Facture, Message, Paiement, Reservation, ServiceChambre,
-                     Utilisateur)
+from .db import Cache
 from .security import ROLES, voit_identites
 from .tarifs import total_facture
 
 
 def iso(v):
-    """Date / date-heure au format texte ISO (None reste None)."""
+    """Date / date-heure au format texte ISO (None reste None ; les dates sont déjà du texte)."""
     return v.isoformat() if isinstance(v, (date, datetime)) else v
 
 
-def s_chambre(c: Chambre) -> dict:
+def s_chambre(c: dict) -> dict:
     """Chambre ou appartement (aucune donnée personnelle)."""
     return {
-        "id": c.id, "numero": c.numero, "nom": c.nom, "type": c.type, "categorie": c.categorie, "meuble": c.meuble,
-        "etage": c.etage, "capacite": c.capacite, "nb_lits": c.nb_lits, "nb_pieces": c.nb_pieces,
-        "superficie": c.superficie, "tarif_nuit": c.tarif_nuit, "tarif_semaine": c.tarif_semaine,
-        "tarif_mois": c.tarif_mois, "statut": c.statut, "description": c.description,
-        "commodites": c.commodites or [], "photos": c.photos or [], "style": c.style, "actif": c.actif,
+        "id": c["id"], "numero": c["numero"], "nom": c["nom"], "type": c.get("type", "chambre"), "categorie": c.get("categorie", ""),
+        "meuble": c.get("meuble", True), "etage": c.get("etage", 0), "capacite": c.get("capacite", 2), "nb_lits": c.get("nb_lits", 1),
+        "nb_pieces": c.get("nb_pieces", 1), "superficie": c.get("superficie", 20), "tarif_nuit": c.get("tarif_nuit", 0),
+        "tarif_semaine": c.get("tarif_semaine", 0), "tarif_mois": c.get("tarif_mois", 0), "statut": c.get("statut", "libre"),
+        "description": c.get("description", ""), "commodites": c.get("commodites") or [], "photos": c.get("photos") or [],
+        "style": c.get("style", 0), "actif": c.get("actif", True),
     }
 
 
-def s_client(c: Client, viewer: Utilisateur) -> dict:
+def s_client(c: dict, viewer: dict) -> dict:
     """Fiche client : coordonnées et pièce d'identité masquées pour les rôles non autorisés."""
+    vis = voit_identites(viewer)
     return {
-        "id": c.id, "code": c.code, "nom_affiche": nom_client(c, viewer),
-        "nom": c.nom if voit_identites(viewer) else None, "prenom": c.prenom if voit_identites(viewer) else None,
-        "sexe": c.sexe, "date_naissance": iso(c.date_naissance) if voit_identites(viewer) else None,
-        "lieu_naissance": masque(c.lieu_naissance, viewer), "nationalite": c.nationalite, "profession": c.profession,
-        "type_piece": c.type_piece, "numero_piece": masque(c.numero_piece, viewer),
-        "adresse": masque(c.adresse, viewer), "ville": c.ville, "pays": c.pays,
-        "telephone": masque(c.telephone, viewer), "email": masque(c.email, viewer),
-        "immatriculation": masque(c.immatriculation, viewer), "motif_sejour": c.motif_sejour,
-        "entreprise": masque(c.entreprise, viewer), "notes": masque(c.notes, viewer), "cree_le": iso(c.cree_le),
-        "anonymise": not voit_identites(viewer),
-        "fiche_complete": bool(c.nom and c.type_piece and c.numero_piece and c.nationalite and c.telephone),
+        "id": c["id"], "code": c["code"], "nom_affiche": nom_client(c, viewer),
+        "nom": c["nom"] if vis else None, "prenom": c.get("prenom") if vis else None,
+        "sexe": c.get("sexe", ""), "date_naissance": c.get("date_naissance") if vis else None,
+        "lieu_naissance": masque(c.get("lieu_naissance", ""), viewer), "nationalite": c.get("nationalite", ""),
+        "profession": c.get("profession", ""), "type_piece": c.get("type_piece", ""),
+        "numero_piece": masque(c.get("numero_piece", ""), viewer), "adresse": masque(c.get("adresse", ""), viewer),
+        "ville": c.get("ville", ""), "pays": c.get("pays", ""), "telephone": masque(c.get("telephone", ""), viewer),
+        "email": masque(c.get("email", ""), viewer), "immatriculation": masque(c.get("immatriculation", ""), viewer),
+        "motif_sejour": c.get("motif_sejour", ""), "entreprise": masque(c.get("entreprise", ""), viewer),
+        "notes": masque(c.get("notes", ""), viewer), "cree_le": iso(c.get("cree_le")), "anonymise": not vis,
+        "fiche_complete": bool(c.get("nom") and c.get("type_piece") and c.get("numero_piece") and c.get("nationalite") and c.get("telephone")),
     }
 
 
-def paye_reservation(db: Session, rid: int) -> int:
+# ------------------------------------------------------------------ sommes en lot
+def paye_par_reservation(ids) -> dict:
+    """Total encaissé (paiements réussis) par réservation : {reservation_id: total}."""
+    ids = list(ids)
+    return db.somme_par("paiements", "montant", "reservation_id", {"reservation_id": {"$in": ids}, "statut": "reussi"}) if ids else {}
+
+
+def paye_reservation(rid: int) -> int:
     """Total encaissé (paiements réussis) pour une réservation."""
-    return int(db.query(func.coalesce(func.sum(Paiement.montant), 0)).filter(
-        Paiement.reservation_id == rid, Paiement.statut == "reussi").scalar() or 0)
+    return db.somme("paiements", "montant", {"reservation_id": rid, "statut": "reussi"})
 
 
-def s_reservation(db: Session, r: Reservation, viewer: Utilisateur) -> dict:
-    """Réservation avec chambre, client (anonymisé si besoin), montants et agents d'arrivée / départ."""
-    paye = paye_reservation(db, r.id)
-    # Prestations terminées et facturables (mini-bar consommé, repassage…) : elles s'ajoutent au montant dû
-    services = int(db.query(func.coalesce(func.sum(ServiceChambre.montant), 0)).filter(
-        ServiceChambre.reservation_id == r.id, ServiceChambre.statut == "termine").scalar() or 0)
-    total_du = r.montant_total + services
+def services_par_reservation(ids) -> dict:
+    """Montant des prestations terminées (mini-bar, repassage…) par réservation : {reservation_id: total}."""
+    ids = list(ids)
+    return db.somme_par("services", "montant", "reservation_id", {"reservation_id": {"$in": ids}, "statut": "termine"}) if ids else {}
+
+
+def s_reservation(r: dict, viewer: dict, cache: Cache | None = None, paye: int | None = None, services: int | None = None) -> dict:
+    """Réservation avec chambre, client (anonymisé si besoin), montants et agents d'arrivée / départ.
+    `paye` et `services` peuvent être fournis (calculés en lot) ; sinon ils sont lus ici."""
+    cache = cache or Cache()
+    ch, cl = cache.get("chambres", r["chambre_id"]), cache.get("clients", r["client_id"])
+    paye = paye_reservation(r["id"]) if paye is None else paye
+    services = services_par_reservation([r["id"]]).get(r["id"], 0) if services is None else services
+    total_du = r["montant_total"] + services
+    arr, dep = date.fromisoformat(r["date_arrivee"]), date.fromisoformat(r["date_depart"])
     return {
-        "id": r.id, "code": r.code, "chambre_id": r.chambre_id, "chambre": f"{r.chambre.numero} · {r.chambre.nom}",
-        "chambre_numero": r.chambre.numero, "chambre_type": r.chambre.type, "client_id": r.client_id,
-        "client": nom_client(r.client, viewer), "client_code": r.client.code, "type_sejour": r.type_sejour,
-        "date_arrivee": iso(r.date_arrivee), "date_depart": iso(r.date_depart),
-        "nuits": (r.date_depart - r.date_arrivee).days, "nb_adultes": r.nb_adultes, "nb_enfants": r.nb_enfants,
-        "statut": r.statut, "source": r.source, "montant_total": r.montant_total, "acompte_demande": r.acompte_demande,
+        "id": r["id"], "code": r["code"], "chambre_id": r["chambre_id"], "chambre": f"{ch['numero']} · {ch['nom']}",
+        "chambre_numero": ch["numero"], "chambre_type": ch.get("type", "chambre"), "client_id": r["client_id"],
+        "client": nom_client(cl, viewer), "client_code": cl["code"], "type_sejour": r["type_sejour"],
+        "date_arrivee": r["date_arrivee"], "date_depart": r["date_depart"], "nuits": (dep - arr).days,
+        "nb_adultes": r["nb_adultes"], "nb_enfants": r.get("nb_enfants", 0), "statut": r["statut"], "source": r.get("source", ""),
+        "montant_total": r["montant_total"], "acompte_demande": r.get("acompte_demande", 0),
         "montant_services": services, "total_du": total_du, "paye": paye, "solde": max(0, total_du - paye),
-        "demandes": r.demandes,
-        "checkin_at": iso(r.checkin_at), "checkout_at": iso(r.checkout_at),
-        "checkin_par": nom_personnel(db.get(Utilisateur, r.checkin_par_id), viewer) if r.checkin_par_id else None,
-        "checkout_par": nom_personnel(db.get(Utilisateur, r.checkout_par_id), viewer) if r.checkout_par_id else None,
-        "cree_le": iso(r.cree_le),
+        "demandes": r.get("demandes", ""), "checkin_at": iso(r.get("checkin_at")), "checkout_at": iso(r.get("checkout_at")),
+        "checkin_par": nom_personnel(cache.get("utilisateurs", r.get("checkin_par_id")), viewer),
+        "checkout_par": nom_personnel(cache.get("utilisateurs", r.get("checkout_par_id")), viewer),
+        "cree_le": iso(r.get("cree_le")),
     }
 
 
-def s_facture(db: Session, f: Facture, viewer: Utilisateur, detail: bool = False) -> dict:
+def s_reservations(liste: list[dict], viewer: dict, cache: Cache | None = None) -> list[dict]:
+    """Plusieurs réservations d'un coup (chambres, clients, personnel et sommes chargés en lot)."""
+    cache = cache or Cache()
+    cache.charger("chambres", [r["chambre_id"] for r in liste])
+    cache.charger("clients", [r["client_id"] for r in liste])
+    cache.charger("utilisateurs", [i for r in liste for i in (r.get("checkin_par_id"), r.get("checkout_par_id"))])
+    ids = [r["id"] for r in liste]
+    paye, serv = paye_par_reservation(ids), services_par_reservation(ids)
+    return [s_reservation(r, viewer, cache, paye.get(r["id"], 0), serv.get(r["id"], 0)) for r in liste]
+
+
+def s_paiement(p: dict, viewer: dict, cache: Cache | None = None) -> dict:
+    """Paiement avec le nom (ou l'alias) de l'agent qui a encaissé."""
+    cache = cache or Cache()
+    return {
+        "id": p["id"], "facture_id": p.get("facture_id"), "reservation_id": p.get("reservation_id"), "montant": p["montant"],
+        "mode": p["mode"], "reference": p.get("reference", ""), "statut": p.get("statut", "reussi"), "source": p.get("source", "caisse"),
+        "encaisse_par": nom_personnel(cache.get("utilisateurs", p.get("encaisse_par_id")), viewer), "cree_le": iso(p.get("cree_le")),
+    }
+
+
+def s_paiements(liste: list[dict], viewer: dict, cache: Cache | None = None) -> list[dict]:
+    """Plusieurs paiements d'un coup."""
+    cache = cache or Cache()
+    cache.charger("utilisateurs", [p.get("encaisse_par_id") for p in liste])
+    return [s_paiement(p, viewer, cache) for p in liste]
+
+
+def paye_par_facture(ids) -> dict:
+    """Total encaissé par facture : {facture_id: total}."""
+    ids = list(ids)
+    return db.somme_par("paiements", "montant", "facture_id", {"facture_id": {"$in": ids}, "statut": "reussi"}) if ids else {}
+
+
+def s_facture(f: dict, viewer: dict, detail: bool = False, cache: Cache | None = None, paye: int | None = None) -> dict:
     """Facture / proforma avec totaux, montant payé et solde."""
-    tot = total_facture(f.lignes or [], f.remise, f.tva_taux)
-    paye = int(db.query(func.coalesce(func.sum(Paiement.montant), 0)).filter(
-        Paiement.facture_id == f.id, Paiement.statut == "reussi").scalar() or 0)
+    cache = cache or Cache()
+    cl = cache.get("clients", f["client_id"])
+    tot = total_facture(f.get("lignes") or [], f.get("remise", 0), f.get("tva_taux", 18))
+    paye = db.somme("paiements", "montant", {"facture_id": f["id"], "statut": "reussi"}) if paye is None else paye
     res = {
-        "id": f.id, "numero": f.numero, "type": f.type, "statut": f.statut, "reservation_id": f.reservation_id,
-        "client_id": f.client_id, "client": nom_client(f.client, viewer), "client_code": f.client.code,
-        "date_emission": iso(f.date_emission), "total_ttc": tot["total_ttc"], "total_ht": tot["total_ht"],
-        "tva": tot["tva"], "tva_taux": f.tva_taux, "remise": f.remise, "paye": paye,
-        "solde": max(0, tot["total_ttc"] - paye) if f.statut != "annulee" else 0,
+        "id": f["id"], "numero": f["numero"], "type": f["type"], "statut": f["statut"], "reservation_id": f.get("reservation_id"),
+        "client_id": f["client_id"], "client": nom_client(cl, viewer), "client_code": cl["code"],
+        "date_emission": f["date_emission"], "total_ttc": tot["total_ttc"], "total_ht": tot["total_ht"],
+        "tva": tot["tva"], "tva_taux": f.get("tva_taux", 18), "remise": f.get("remise", 0), "paye": paye,
+        "solde": max(0, tot["total_ttc"] - paye) if f["statut"] != "annulee" else 0,
     }
     if detail:
-        res["lignes"] = f.lignes or []
+        res["lignes"] = f.get("lignes") or []
         res["sous_total"] = tot["sous_total"]
-        res["notes"] = f.notes
-        res["emis_par"] = nom_personnel(db.get(Utilisateur, f.emis_par_id), viewer) if f.emis_par_id else None
+        res["notes"] = f.get("notes", "")
+        res["emis_par"] = nom_personnel(cache.get("utilisateurs", f.get("emis_par_id")), viewer)
         res["client_detail"] = {
-            "adresse": masque(f.client.adresse, viewer), "telephone": masque(f.client.telephone, viewer),
-            "email": masque(f.client.email, viewer), "entreprise": masque(f.client.entreprise, viewer),
+            "adresse": masque(cl.get("adresse", ""), viewer), "telephone": masque(cl.get("telephone", ""), viewer),
+            "email": masque(cl.get("email", ""), viewer), "entreprise": masque(cl.get("entreprise", ""), viewer),
         }
-        res["paiements"] = [s_paiement(db, p, viewer) for p in
-                            db.query(Paiement).filter(Paiement.facture_id == f.id).order_by(Paiement.cree_le)]
+        res["paiements"] = s_paiements(db.liste("paiements", {"facture_id": f["id"]}, [("cree_le", db.ASC)]), viewer, cache)
     return res
 
 
-def s_paiement(db: Session, p: Paiement, viewer: Utilisateur) -> dict:
-    """Paiement avec le nom (ou l'alias) de l'agent qui a encaissé."""
-    return {
-        "id": p.id, "facture_id": p.facture_id, "reservation_id": p.reservation_id, "montant": p.montant,
-        "mode": p.mode, "reference": p.reference, "statut": p.statut, "source": p.source,
-        "encaisse_par": nom_personnel(db.get(Utilisateur, p.encaisse_par_id), viewer) if p.encaisse_par_id else None,
-        "cree_le": iso(p.cree_le),
-    }
+def s_factures(liste: list[dict], viewer: dict, cache: Cache | None = None) -> list[dict]:
+    """Plusieurs factures d'un coup (clients et montants payés chargés en lot)."""
+    cache = cache or Cache()
+    cache.charger("clients", [f["client_id"] for f in liste])
+    paye = paye_par_facture([f["id"] for f in liste])
+    return [s_facture(f, viewer, False, cache, paye.get(f["id"], 0)) for f in liste]
 
 
-def s_service(db: Session, s: ServiceChambre, viewer: Utilisateur) -> dict:
+def s_service(s: dict, viewer: dict, cache: Cache | None = None) -> dict:
     """Fiche de service : chaque prestation porte le nom (ou l'alias) du personnel affecté."""
+    cache = cache or Cache()
+    ch = cache.get("chambres", s["chambre_id"])
     return {
-        "id": s.id, "chambre_id": s.chambre_id, "chambre": f"{s.chambre.numero} · {s.chambre.nom}",
-        "reservation_id": s.reservation_id, "type": s.type, "statut": s.statut, "assigne_id": s.assigne_id,
-        "agent": nom_personnel(db.get(Utilisateur, s.assigne_id), viewer) if s.assigne_id else None,
-        "lignes": s.lignes or [], "montant": s.montant, "notes": s.notes, "date_prevue": iso(s.date_prevue),
-        "debut_at": iso(s.debut_at), "fin_at": iso(s.fin_at), "facture_id": s.facture_id, "cree_le": iso(s.cree_le),
+        "id": s["id"], "chambre_id": s["chambre_id"], "chambre": f"{ch['numero']} · {ch['nom']}",
+        "reservation_id": s.get("reservation_id"), "type": s["type"], "statut": s["statut"], "assigne_id": s.get("assigne_id"),
+        "agent": nom_personnel(cache.get("utilisateurs", s.get("assigne_id")), viewer),
+        "lignes": s.get("lignes") or [], "montant": s.get("montant", 0), "notes": s.get("notes", ""),
+        "date_prevue": s["date_prevue"], "debut_at": iso(s.get("debut_at")), "fin_at": iso(s.get("fin_at")),
+        "facture_id": s.get("facture_id"), "cree_le": iso(s.get("cree_le")),
     }
 
 
-def s_personnel(u: Utilisateur, viewer: Utilisateur) -> dict:
+def s_services(liste: list[dict], viewer: dict, cache: Cache | None = None) -> list[dict]:
+    """Plusieurs prestations d'un coup (chambres et agents chargés en lot)."""
+    cache = cache or Cache()
+    cache.charger("chambres", [s["chambre_id"] for s in liste])
+    cache.charger("utilisateurs", [s.get("assigne_id") for s in liste])
+    return [s_service(s, viewer, cache) for s in liste]
+
+
+def s_personnel(u: dict, viewer: dict) -> dict:
     """Fiche du personnel (nom réel ou alias selon le rôle de celui qui regarde)."""
-    visible = voit_identites(viewer) or viewer.id == u.id
+    visible = voit_identites(viewer) or viewer["id"] == u["id"]
     return {
-        "id": u.id, "nom_affiche": nom_personnel(u, viewer), "nom": u.nom if visible else None,
-        "prenom": u.prenom if visible else None, "email": u.email if visible else None,
-        "telephone": u.telephone if visible else None, "role": u.role, "role_libelle": ROLES.get(u.role, u.role),
-        "poste": u.poste, "actif": u.actif, "date_embauche": iso(u.date_embauche) if visible else None,
-        "is_test": u.is_test, "anonymise": not visible,
+        "id": u["id"], "nom_affiche": nom_personnel(u, viewer), "nom": u["nom"] if visible else None,
+        "prenom": u.get("prenom") if visible else None, "email": u["email"] if visible else None,
+        "telephone": u.get("telephone") if visible else None, "role": u["role"], "role_libelle": ROLES.get(u["role"], u["role"]),
+        "poste": u.get("poste", ""), "actif": u.get("actif", True), "date_embauche": u.get("date_embauche") if visible else None,
+        "is_test": u.get("is_test", False), "anonymise": not visible,
     }
 
 
-def nom_conversation(c: Conversation, viewer: Utilisateur) -> str:
+def nom_conversation(c: dict, viewer: dict, cache: Cache | None = None) -> str:
     """Titre d'une conversation : client (ou alias), visiteur du site, ou canal d'équipe."""
-    if c.type == "equipe":
-        return c.titre
-    if c.client:
-        return nom_client(c.client, viewer)
-    return c.titre if voit_identites(viewer) else f"Visiteur {c.id:04d}"
+    if c["type"] == "equipe":
+        return c.get("titre", "")
+    if c.get("client_id"):
+        cache = cache or Cache()
+        return nom_client(cache.get("clients", c["client_id"]), viewer)
+    return c.get("titre", "") if voit_identites(viewer) else f"Visiteur {c['id']:04d}"
 
 
-def _masquer_noms(texte: str, conv: Conversation | None, viewer: Utilisateur) -> str:
+def _masquer_noms(texte: str, client: dict | None, viewer: dict) -> str:
     """Pour un rôle anonymisé, le nom et le prénom du client cités dans un message sont remplacés par des points."""
-    if not texte or conv is None or conv.client is None or voit_identites(viewer):
+    if not texte or client is None or voit_identites(viewer):
         return texte
-    for mot in {conv.client.nom, conv.client.prenom}:
+    for mot in {client.get("nom"), client.get("prenom")}:
         if mot and len(mot.strip()) >= 3:
             texte = re.sub(re.escape(mot.strip()), "••••", texte, flags=re.IGNORECASE)
     return texte
 
 
-def s_message(db: Session, m: Message, viewer: Utilisateur, conv: Conversation | None = None) -> dict:
+def s_message(m: dict, viewer: dict, conv: dict | None = None, cache: Cache | None = None) -> dict:
     """Message : nom de l'agent expéditeur anonymisé si besoin ; statut d'envoi (envoyé / distribué / lu)."""
-    statut = "echec" if m.echec_at else "lu" if m.lu_at else "distribue" if m.distribue_at else "envoye"
+    cache = cache or Cache()
+    statut = "echec" if m.get("echec_at") else "lu" if m.get("lu_at") else "distribue" if m.get("distribue_at") else "envoye"
     auteur = None
-    if m.auteur_id:
-        auteur = nom_personnel(db.get(Utilisateur, m.auteur_id), viewer)
-    elif m.direction == "entrant" and conv is not None:
-        auteur = nom_conversation(conv, viewer)
+    if m.get("auteur_id"):
+        auteur = nom_personnel(cache.get("utilisateurs", m["auteur_id"]), viewer)
+    elif m["direction"] == "entrant" and conv is not None:
+        auteur = nom_conversation(conv, viewer, cache)
+    client = cache.get("clients", conv["client_id"]) if conv is not None and conv.get("client_id") else None
     return {
-        "id": m.id, "conversation_id": m.conversation_id, "direction": m.direction, "auteur": auteur,
-        "corps": _masquer_noms(m.corps, conv, viewer), "media_url": m.media_url, "media_type": m.media_type, "media_nom": m.media_nom,
-        "reponse_a_id": m.reponse_a_id, "modele": m.modele, "transfere": m.transfere, "envoye_at": iso(m.envoye_at),
-        "statut": statut, "mon_message": bool(m.auteur_id and m.auteur_id == viewer.id),
+        "id": m["id"], "conversation_id": m["conversation_id"], "direction": m["direction"], "auteur": auteur,
+        "corps": _masquer_noms(m.get("corps", ""), client, viewer), "media_url": m.get("media_url", ""),
+        "media_type": m.get("media_type", ""), "media_nom": m.get("media_nom", ""), "reponse_a_id": m.get("reponse_a_id"),
+        "modele": m.get("modele", ""), "transfere": m.get("transfere", False), "envoye_at": iso(m.get("envoye_at")),
+        "statut": statut, "mon_message": bool(m.get("auteur_id") and m["auteur_id"] == viewer["id"]),
     }

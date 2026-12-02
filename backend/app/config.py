@@ -3,19 +3,16 @@ import os
 import secrets
 from pathlib import Path
 
-# Dossier des données (base SQLite par défaut, fichiers envoyés, clé de signature)
+# Dossier des données (fichiers envoyés, clé de signature)
 RACINE = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv("HOTEL_DATA_DIR", RACINE / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADS_DIR = DATA_DIR / "uploads"
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Base de données : SQLite en local ; PostgreSQL en production (DATABASE_URL fournie par Render)
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DATA_DIR / 'hotel.db'}")
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
-elif DATABASE_URL.startswith("postgresql://"):
-    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+# Base MongoDB : même variable MONGO_URL que SAWALI ; la base s'appelle « hotel-sng » (réglable par DB_NAME)
+MONGO_URL = os.getenv("MONGO_URL", "")
+DB_NAME = os.getenv("DB_NAME", "hotel-sng")
 
 
 def _cle_signature() -> str:

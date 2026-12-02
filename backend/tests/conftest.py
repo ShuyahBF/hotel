@@ -9,10 +9,15 @@ os.environ["HOTEL_SANS_LIMITE"] = "1"
 os.environ["HOTEL_SUPERADMIN_PASSWORD"] = "SuperTest2026"
 os.environ["HOTEL_SEED_TEST"] = "0"  # les tests génèrent eux-mêmes les données de test
 
+import mongomock
 import pytest
 from fastapi.testclient import TestClient
 
+from app import db as mongo
 from app.main import app
+
+# Base MongoDB simulée en mémoire : aucun serveur MongoDB nécessaire pour les tests
+mongo.utiliser_base(mongomock.MongoClient()["hotel-sng-test"])
 
 
 @pytest.fixture(scope="session")
