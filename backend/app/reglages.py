@@ -1,7 +1,5 @@
-"""Lecture / écriture des réglages de l'établissement (table `parametres`) avec valeurs par défaut."""
-from sqlalchemy.orm import Session
-
-from .models import Parametre
+"""Lecture / écriture des réglages de l'établissement (collection `parametres`, un document par réglage) avec valeurs par défaut."""
+from . import db
 
 DEFAUTS = {
     "hotel_nom": "Hôtel Le Sahel",
@@ -22,24 +20,20 @@ DEFAUTS = {
 }
 
 
-def lire(db: Session, cle: str):
+def lire(cle: str):
     """Valeur d'un réglage (valeur par défaut si jamais enregistré)."""
-    p = db.get(Parametre, cle)
-    return p.valeur if p is not None else DEFAUTS.get(cle)
+    p = db.col("parametres").find_one({"_id": cle})
+    return p["valeur"] if p is not None else DEFAUTS.get(cle)
 
 
-def tout(db: Session) -> dict:
+def tout() -> dict:
     """Tous les réglages (défauts + valeurs enregistrées)."""
     res = dict(DEFAUTS)
-    for p in db.query(Parametre).all():
-        res[p.cle] = p.valeur
+    for p in db.col("parametres").find({}):
+        res[p["_id"]] = p["valeur"]
     return res
 
 
-def ecrire(db: Session, cle: str, valeur) -> None:
+def ecrire(cle: str, valeur) -> None:
     """Enregistre un réglage (la validation est faite par l'appelant)."""
-    p = db.get(Parametre, cle)
-    if p is None:
-        db.add(Parametre(cle=cle, valeur=valeur))
-    else:
-        p.valeur = valeur
+    db.col("parametres").replace_one({"_id": cle}, {"valeur": valeur}, upsert=True)

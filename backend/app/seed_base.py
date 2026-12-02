@@ -5,10 +5,7 @@ Ce ne sont PAS des données de test : elles ne sont jamais supprimées par la pu
 import logging
 import secrets
 
-from sqlalchemy.orm import Session
-
-from . import config, reglages, security
-from .models import ArticleMinibar, Commodite, Conversation, ModeleMessage, Parametre, Utilisateur
+from . import config, db, reglages, security
 
 log = logging.getLogger("hotel")
 
@@ -105,34 +102,36 @@ CANAUX_EQUIPE = [
 ]
 
 
-def creer_base(db: Session) -> None:
+def creer_base() -> None:
     """Crée les catalogues et le super-administrateur s'ils n'existent pas encore (idempotent)."""
-    if db.query(Commodite).count() == 0:
-        for code, lib, cat, ico, std in COMMODITES:
-            db.add(Commodite(code=code, libelle=lib, categorie=cat, icone=ico, standard=std))
-    if db.query(ArticleMinibar).count() == 0:
-        for nom, cat, prix, dot in ARTICLES_MINIBAR:
-            db.add(ArticleMinibar(nom=nom, categorie=cat, prix=prix, dotation=dot))
-    if db.query(ModeleMessage).count() == 0:
-        for nom, corps in MODELES:
-            db.add(ModeleMessage(nom=nom, corps=corps))
-    if db.query(Conversation).filter(Conversation.type == "equipe").count() == 0:
-        for titre, roles in CANAUX_EQUIPE:
-            db.add(Conversation(type="equipe", titre=titre, canal="interne", groupes=roles))
+    if db.compter("commodites") == 0:
+        db.inserer_plusieurs("commodites", [{"code": c, "libelle": lib, "categorie": cat, "icone": ico, "standard": std}
+                                            for c, lib, cat, ico, std in COMMODITES])
+    if db.compter("articles_minibar") == 0:
+        db.inserer_plusieurs("articles_minibar", [{"nom": n, "categorie": cat, "prix": prix, "dotation": dot, "actif": True}
+                                                  for n, cat, prix, dot in ARTICLES_MINIBAR])
+    if db.compter("modeles_messages") == 0:
+        db.inserer_plusieurs("modeles_messages", [{"nom": n, "corps": c} for n, c in MODELES])
+    if db.compter("conversations", {"type": "equipe"}) == 0:
+        db.inserer_plusieurs("conversations", [
+            {"type": "equipe", "client_id": None, "titre": titre, "visiteur_telephone": "", "visiteur_email": "", "canal": "interne",
+             "groupes": roles, "bloque": False, "alerte_gerant": True, "dernier_message_at": db.maintenant(),
+             "cree_le": db.maintenant(), "is_test": False} for titre, roles in CANAUX_EQUIPE])
     # Réglage « identités visibles » rechargé en mémoire
-    roles = reglages.lire(db, "roles_identites_visibles")
+    roles = reglages.lire("roles_identites_visibles")
     security.ROLES_IDENTITES.clear()
     security.ROLES_IDENTITES.update(roles or security.IDENTITES_PAR_DEFAUT)
     # Super-administrateur
-    if db.query(Utilisateur).filter(Utilisateur.role == "super_admin").count() == 0:
+    if db.compter("utilisateurs", {"role": "super_admin"}) == 0:
         mdp = config.SUPERADMIN_PASSWORD
         genere = not mdp
         if genere:
             mdp = "Hot" + secrets.token_urlsafe(9) + "7"
-        db.add(Utilisateur(email=config.SUPERADMIN_EMAIL, nom="SUPER-ADMIN", prenom="Hôtel", role="super_admin",
-                           poste="Super-administrateur", mot_de_passe=security.hacher(mdp)))
+        db.inserer("utilisateurs", {
+            "email": config.SUPERADMIN_EMAIL.strip().lower(), "nom": "SUPER-ADMIN", "prenom": "Hôtel", "telephone": "",
+            "role": "super_admin", "poste": "Super-administrateur", "mot_de_passe": security.hacher(mdp), "actif": True,
+            "date_embauche": None, "cree_le": db.maintenant(), "is_test": False})
         if genere:
             # Le mot de passe généré n'est affiché qu'ici, une seule fois, dans le journal du serveur
             log.warning("=== Compte super-administrateur créé : %s / mot de passe : %s (à changer dans Mon compte) ===",
                         config.SUPERADMIN_EMAIL, mdp)
-    db.commit()
