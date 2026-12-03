@@ -32,6 +32,7 @@ def test_generation_donnees(donnees):
     _, c = donnees
     assert c["chambres"] >= 20 and c["clients"] >= 80 and c["reservations"] >= 100
     assert c["factures"] > 20 and c["paiements"] > 20 and c["services"] > 20 and c["personnel"] >= 10
+    assert c["entreprises"] == 4  # entreprises fictives du lot 5
 
 
 def test_double_generation_refusee(client, super_h, donnees):

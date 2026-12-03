@@ -60,6 +60,11 @@ PERMS: dict[str, dict[str, list[str]]] = {
         "ecriture": DIRECTION + ["receptionniste", "gouvernante", "agent_etage", "maintenance"],
     },
     "personnel": {"lecture": DIRECTION + ["gouvernante"], "ecriture": DIRECTION},
+    # Comptes entreprise (City Ledger) : facturation différée ; l'encaissement est réservé à la direction, la caisse et la comptabilité (contrôlé dans la route)
+    "entreprises": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier", "comptable"],
+                    "ecriture": DIRECTION + ["comptable", "receptionniste", "vendeur"]},
+    # Rapports : chaque rapport précise lui-même les rôles autorisés (routes/rapports.py)
+    "rapports": {"lecture": DIRECTION + ["comptable", "caissier", "receptionniste", "gouvernante"], "ecriture": []},
     "messagerie": {"lecture": TOUS, "ecriture": TOUS},
     "utilisateurs": {"lecture": DIRECTION, "ecriture": ["super_admin", "admin"]},
     "parametres": {"lecture": TOUS, "ecriture": ["super_admin", "admin"]},

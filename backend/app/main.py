@@ -10,8 +10,8 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db, donnees_test, photos_demo, presence, seed_base
-from .routes import (admin_test, auth, chambres, clients, factures, integrations, messagerie, paiements, parametres, personnel, public,
-                     reservations, services, stats, webhooks)
+from .routes import (admin_test, auth, chambres, clients, entreprises, factures, integrations, messagerie, paiements, parametres, personnel, public,
+                     rapports, reservations, services, stats, webhooks)
 
 log = logging.getLogger("hotel")
 
@@ -25,6 +25,7 @@ async def cycle_de_vie(_: FastAPI):
         mdp = "Demo" + secrets.token_urlsafe(7) + "5"
         donnees_test.generer(mdp)
         log.warning("=== Données de test générées. Mot de passe des comptes @hotel-demo.test : %s ===", mdp)
+    donnees_test.attacher_entreprises()  # entreprises fictives pour une base de test créée avant le lot 5 (sans effet sinon)
     photos_demo.attacher_photos()  # photos des chambres de test déjà créées (une seule fois par chambre)
     tache = asyncio.create_task(presence.boucle())  # signal de présence à SAWALI (règle 4), en arrière-plan
     yield
@@ -33,7 +34,7 @@ async def cycle_de_vie(_: FastAPI):
 
 app = FastAPI(title="Gestion hôtelière", version="1.0", lifespan=cycle_de_vie)
 for module in (auth, public, chambres, clients, reservations, factures, paiements, services, personnel, messagerie,
-               stats, parametres, admin_test, webhooks, integrations):
+               stats, parametres, admin_test, webhooks, integrations, entreprises, rapports):
     app.include_router(module.router)
 
 @app.get("/uploads/{nom}", include_in_schema=False)

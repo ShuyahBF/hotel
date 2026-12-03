@@ -65,6 +65,17 @@ def services_par_reservation(ids) -> dict:
     return db.somme_par("services", "montant", "reservation_id", {"reservation_id": {"$in": ids}, "statut": "termine"}) if ids else {}
 
 
+def s_entreprise(e: dict, viewer: dict, encours: int = 0, nb_impayees: int = 0) -> dict:
+    """Compte entreprise : les coordonnées du responsable (personne) sont masquées pour les rôles anonymisés ; l'entreprise elle-même n'est pas une identité."""
+    return {
+        "id": e["id"], "code": e["code"], "nom": e["nom"], "ifu": e.get("ifu", ""), "rccm": e.get("rccm", ""), "adresse": e.get("adresse", ""),
+        "telephone": e.get("telephone", ""), "email": e.get("email", ""), "contact_nom": masque(e.get("contact_nom", ""), viewer),
+        "contact_telephone": masque(e.get("contact_telephone", ""), viewer), "plafond": e.get("plafond", 0), "delai_jours": e.get("delai_jours", 30),
+        "remise_pct": e.get("remise_pct", 0), "notes": e.get("notes", ""), "actif": e.get("actif", True), "cree_le": iso(e.get("cree_le")),
+        "encours": encours, "nb_impayees": nb_impayees, "is_test": e.get("is_test", False),
+    }
+
+
 def s_reservation(r: dict, viewer: dict, cache: Cache | None = None, paye: int | None = None, services: int | None = None) -> dict:
     """Réservation avec chambre, client (anonymisé si besoin), montants et agents d'arrivée / départ.
     `paye` et `services` peuvent être fournis (calculés en lot) ; sinon ils sont lus ici."""
@@ -86,6 +97,8 @@ def s_reservation(r: dict, viewer: dict, cache: Cache | None = None, paye: int |
         "checkin_par": nom_personnel(cache.get("utilisateurs", r.get("checkin_par_id")), viewer),
         "checkout_par": nom_personnel(cache.get("utilisateurs", r.get("checkout_par_id")), viewer),
         "cree_le": iso(r.get("cree_le")),
+        # Facturation différée à une entreprise (City Ledger)
+        "entreprise_id": r.get("entreprise_id"), "entreprise": (cache.get("entreprises", r.get("entreprise_id")) or {}).get("nom"),
     }
 
 
@@ -95,6 +108,7 @@ def s_reservations(liste: list[dict], viewer: dict, cache: Cache | None = None) 
     cache.charger("chambres", [r["chambre_id"] for r in liste])
     cache.charger("clients", [r["client_id"] for r in liste])
     cache.charger("utilisateurs", [i for r in liste for i in (r.get("checkin_par_id"), r.get("checkout_par_id"))])
+    cache.charger("entreprises", [r.get("entreprise_id") for r in liste])
     ids = [r["id"] for r in liste]
     paye, serv = paye_par_reservation(ids), services_par_reservation(ids)
     return [s_reservation(r, viewer, cache, paye.get(r["id"], 0), serv.get(r["id"], 0)) for r in liste]
@@ -132,6 +146,7 @@ def s_facture(f: dict, viewer: dict, detail: bool = False, cache: Cache | None =
     res = {
         "id": f["id"], "numero": f["numero"], "type": f["type"], "statut": f["statut"], "reservation_id": f.get("reservation_id"),
         "client_id": f["client_id"], "client": nom_client(cl, viewer), "client_code": cl["code"],
+        "entreprise_id": f.get("entreprise_id"), "entreprise": (cache.get("entreprises", f.get("entreprise_id")) or {}).get("nom"),
         "date_emission": f["date_emission"], "total_ttc": tot["total_ttc"], "total_ht": tot["total_ht"],
         "tva": tot["tva"], "tva_taux": tot["tva_taux"], "taxes": tot["taxes"], "total_taxes": tot["total_taxes"], "remise": f.get("remise", 0), "paye": paye,
         "solde": max(0, tot["total_ttc"] - paye) if f["statut"] != "annulee" else 0,
@@ -153,6 +168,7 @@ def s_factures(liste: list[dict], viewer: dict, cache: Cache | None = None) -> l
     """Plusieurs factures d'un coup (clients et montants payés chargés en lot)."""
     cache = cache or Cache()
     cache.charger("clients", [f["client_id"] for f in liste])
+    cache.charger("entreprises", [f.get("entreprise_id") for f in liste])
     paye = paye_par_facture([f["id"] for f in liste])
     return [s_facture(f, viewer, False, cache, paye.get(f["id"], 0)) for f in liste]
 

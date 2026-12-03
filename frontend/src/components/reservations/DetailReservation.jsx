@@ -1,7 +1,7 @@
 // Détail d'une réservation (Modal apercu) : récapitulatif, montants, prestations, factures, paiements et actions en pictogrammes.
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarCheck, ClipboardCheck, CreditCard, FileText, LogIn, LogOut, Pencil, Printer, Receipt, UserX, XCircle } from "lucide-react";
+import { CalendarCheck, ClipboardCheck, ClipboardSignature, CreditCard, FileText, LogIn, LogOut, Pencil, Printer, Receipt, UserX, XCircle } from "lucide-react";
 import Modal from "../Modal";
 import { BoutonIcone } from "../Boutons";
 import Etat from "../Etat";
@@ -11,6 +11,7 @@ import { ZoneTexte, Champ } from "../Champs";
 import { BoutonPrincipal } from "../Boutons";
 import EncaisserModal from "../paiements/EncaisserModal";
 import NouvelleReservation from "./NouvelleReservation";
+import FicheEnregistrement from "./FicheEnregistrement";
 import { useFlux } from "./FluxArriveeDepart";
 import { get, post } from "../../lib/api";
 import { avecAvis } from "../../lib/avis";
@@ -22,7 +23,8 @@ import { useAuth } from "../../lib/auth";
 const Info = ({ l, children }) => <div><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{l}</p><div className="text-sm text-slate-900">{children || "—"}</div></div>;
 
 export default function DetailReservation({ id, onFermer, onChange }) {
-  const { peut } = useAuth();
+  const { peut, user } = useAuth();
+  const [grc, setGrc] = useState(false); // fiche d'enregistrement ouverte
   const navigate = useNavigate();
   const [r, setR] = useState(null);
   const [erreur, setErreur] = useState("");
@@ -62,6 +64,7 @@ export default function DetailReservation({ id, onFermer, onChange }) {
       {st === "arrivee" && <BoutonIcone icone={LogOut} couleur="orange" titre="Enregistrer le départ" onClick={() => flux.depart(r)} />}
       {["en_attente", "confirmee"].includes(st) && r.date_arrivee <= aujourdhui() && <BoutonIcone icone={UserX} couleur="orange" titre="Client absent (no-show)" onClick={() => action("no-show", "Marquage en cours…", "Client marqué absent.")} />}
       {["en_attente", "confirmee"].includes(st) && <BoutonIcone icone={XCircle} couleur="rouge" titre="Annuler la réservation" onClick={() => setAnnuler(true)} />}
+      {user?.voit_identites && <BoutonIcone icone={ClipboardSignature} couleur="violet" titre="Fiche d'enregistrement" onClick={() => setGrc(true)} />}
       <BoutonIcone icone={FileText} couleur="violet" titre="Créer un proforma" onClick={() => facturer("proforma")} />
       <BoutonIcone icone={Receipt} couleur="bleu" titre="Créer la facture" onClick={() => facturer("facture")} />
       {r.solde > 0 && !["annulee", "no_show"].includes(st) && <BoutonIcone icone={CreditCard} couleur="vert" titre="Encaisser" onClick={() => setEncaisser(true)} />}
@@ -73,7 +76,7 @@ export default function DetailReservation({ id, onFermer, onChange }) {
     <Modal titre={`Réservation ${r.code}`} sousTitre={`${r.client} · ${r.chambre}`} icone={ClipboardCheck} taille="apercu" onFermer={onFermer}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><Etat table={STATUT_RESA} valeur={st} />{actions}</div>
       <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-4">
-        <Info l="Client">{r.client}</Info><Info l="Chambre">{r.chambre}</Info><Info l="Type de séjour">{TYPES_SEJOUR[r.type_sejour]}</Info><Info l="Source">{SOURCES[r.source]}</Info>
+        <Info l="Client">{r.client}</Info><Info l="Facturé à">{r.entreprise ? `${r.entreprise} (facturation différée)` : null}</Info><Info l="Chambre">{r.chambre}</Info><Info l="Type de séjour">{TYPES_SEJOUR[r.type_sejour]}</Info><Info l="Source">{SOURCES[r.source]}</Info>
         <Info l="Arrivée">{dateFr(r.date_arrivee)}</Info><Info l="Départ">{dateFr(r.date_depart)}</Info><Info l="Nuits">{r.nuits}</Info><Info l="Personnes">{r.nb_adultes} adulte(s), {r.nb_enfants} enfant(s)</Info>
         <Info l="Arrivée enregistrée">{r.checkin_at ? `${dateHeureLocale(r.checkin_at)} — ${r.checkin_par || ""}` : null}</Info>
         <Info l="Départ enregistré">{r.checkout_at ? `${dateHeureLocale(r.checkout_at)} — ${r.checkout_par || ""}` : null}</Info>
@@ -109,6 +112,7 @@ export default function DetailReservation({ id, onFermer, onChange }) {
       ]} />
       {flux.element}
       {encaisser && <EncaisserModal reservation={{ id: r.id, code: r.code, solde: r.solde }} onFermer={() => setEncaisser(false)} onFait={() => { setEncaisser(false); rafraichir(); }} />}
+      {grc && <FicheEnregistrement id={id} onFermer={() => setGrc(false)} />}
       {modifier && <NouvelleReservation reservation={r} onFermer={() => setModifier(false)} onFait={() => { setModifier(false); rafraichir(); }} />}
       {annuler && (
         <Modal titre="Annuler la réservation" sousTitre={r.code} icone={XCircle} couleur="rouge" onFermer={() => setAnnuler(false)}

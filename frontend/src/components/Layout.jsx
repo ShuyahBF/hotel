@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  BedDouble, Building2, CalendarCheck, ClipboardCheck, CreditCard, Globe, LayoutDashboard, LogIn, LogOut, Menu, MessageCircle, Receipt, Settings,
+  BarChart3, BedDouble, Building2, CalendarCheck, ClipboardCheck, CreditCard, Globe, LayoutDashboard, LogIn, LogOut, Menu, MessageCircle, Receipt, Settings,
   ShieldCheck, Sparkles, UserCircle, Users, UsersRound, X, Clock3,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,10 +24,12 @@ const MENU = [
   { to: "/portail/chambres", libelle: "Chambres et appartements", icone: BedDouble, module: "chambres" },
   { to: "/portail/clients", libelle: "Clients", icone: Users, module: "clients" },
   { to: "/portail/factures", libelle: "Factures et proforma", icone: Receipt, module: "factures", bulle: "factures" },
+  { to: "/portail/entreprises", libelle: "Comptes entreprises", icone: Building2, module: "entreprises" },
   { to: "/portail/paiements", libelle: "Caisse et paiements", icone: CreditCard, module: "paiements" },
   { to: "/portail/services", libelle: "Services de chambre", icone: Sparkles, module: "services", bulle: "services" },
   { to: "/portail/personnel", libelle: "Personnel", icone: UsersRound, module: "personnel" },
   { to: "/portail/messagerie", libelle: "Centre de messagerie", icone: MessageCircle, module: "messagerie", bulle: "messagerie" },
+  { to: "/portail/rapports", libelle: "Rapports", icone: BarChart3, module: "rapports" },
   { to: "/portail/parametres", libelle: "Paramètres", icone: Settings, module: "parametres" },
 ];
 

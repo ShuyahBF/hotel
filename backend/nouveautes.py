@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 5,
+        "titre": "Comptes entreprises, fiche d'enregistrement et rapports",
+        "description": "Comptes entreprises (facturation différée, plafond de crédit, balance âgée, relevé et encaissement avec lettrage) ; fiche d'enregistrement (GRC) imprimable avec accompagnants ; rapports journalier, occupation (ADR, RevPAR), revenus et taxes, encaissements, créances, prestations et registre de police, exportables en CSV.",
+        "date": "03/12/2026",
+        "rubrique": "Établissement",
+    },
+    {
         "lot": 4,
         "titre": "Plan visuel des réservations, taxes sur factures et impression A4 / A5 / ticket",
         "description": "Diagramme de Gantt des chambres (occupation par jour, barres de séjour, création par glissement) ; taxes comprises dans le montant net (TVA, taxe de développement touristique…) détaillées sur les factures ; impression A4, A5 ou ticket de caisse 80 / 58 mm.",

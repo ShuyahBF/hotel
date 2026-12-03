@@ -3,12 +3,13 @@
 //  - Départ : si un solde est dû (409), propose l'encaissement immédiat puis le départ ; la direction peut forcer après confirmation.
 //    Après le départ, affiche les fiches de ménage / mini-bar créées et leur agent.
 import React, { useState } from "react";
-import { CheckCircle2, IdCard, Save, Sparkles, Wallet } from "lucide-react";
+import { CheckCircle2, ClipboardSignature, IdCard, Save, Sparkles, Wallet } from "lucide-react";
 import Modal from "../Modal";
 import { Champ, Entree, Grille, Liste } from "../Champs";
 import { BoutonPrincipal } from "../Boutons";
 import EncaisserModal from "../paiements/EncaisserModal";
 import Confirmer from "../paiements/Confirmer";
+import FicheEnregistrement from "./FicheEnregistrement";
 import { get, post, put } from "../../lib/api";
 import { avecAvis } from "../../lib/avis";
 import { fcfa } from "../../lib/format";
@@ -51,11 +52,13 @@ export function useFlux(apres) {
   const [encaisse, setEncaisse] = useState(null);
   const [forcer, setForcer] = useState(null);
   const [resultat, setResultat] = useState(null);
+  const [grc, setGrc] = useState(null);       // réservation dont la fiche d'enregistrement est proposée après l'arrivée
 
   const arrivee = async (r) => {
     try {
       await avecAvis("Enregistrement de l'arrivée en cours…", () => post(`/reservations/${r.id}/arrivee`), `Arrivée enregistrée (${r.code}).`);
       setFiche(null); apres?.();
+      if (direction) setGrc(r); // la fiche contient des données personnelles : proposée à la direction seulement
     } catch (e) { if (e.statut === 409 && /fiche/i.test(e.message)) setFiche(r); }
   };
   const depart = async (r, options) => {
@@ -79,6 +82,14 @@ export function useFlux(apres) {
       )}
       {encaisse && <EncaisserModal reservation={{ id: encaisse.id, code: encaisse.code, solde: encaisse.solde }} onFermer={() => setEncaisse(null)} onFait={() => depart(encaisse)} />}
       {forcer && <Confirmer titre="Forcer le départ ?" texte={`Le départ sera enregistré malgré un solde impayé de ${fcfa(forcer.solde)}. Cette action est tracée dans le journal.`} libelleOk="Forcer le départ" onOk={() => depart(forcer, { forcer: true })} onFermer={() => setForcer(null)} />}
+      {grc && !grc.ouvrir && (
+        <Modal titre="Arrivée enregistrée" sousTitre={grc.code} icone={CheckCircle2} couleur="vert" onFermer={() => setGrc(null)}
+          pied={<><BoutonPrincipal couleur="clair" onClick={() => setGrc(null)}>Plus tard</BoutonPrincipal>
+            <BoutonPrincipal icone={ClipboardSignature} onClick={() => setGrc({ ...grc, ouvrir: true })}>Imprimer la fiche d'enregistrement</BoutonPrincipal></>}>
+          <p className="text-sm text-slate-700">Le client peut signer sa fiche d'enregistrement : imprimez-la maintenant.</p>
+        </Modal>
+      )}
+      {grc?.ouvrir && <FicheEnregistrement id={grc.id} onFermer={() => setGrc(null)} />}
       {resultat && (
         <Modal titre="Départ enregistré" sousTitre={resultat.code} icone={CheckCircle2} couleur="vert" onFermer={() => setResultat(null)} pied={<BoutonPrincipal onClick={() => setResultat(null)}>Fermer</BoutonPrincipal>}>
           <p className="mb-2 text-sm">La chambre <b>{resultat.chambre}</b> passe en nettoyage. Fiches créées automatiquement :</p>

@@ -10,6 +10,7 @@ from ..db import Cache
 from ..security import exiger, voit_identites
 from ..serial import iso, s_factures, s_paiements, s_reservation, s_reservations, s_services
 from .auth import audit
+from .factures import facturer_sejour_entreprise
 from .services import creer_service
 
 router = APIRouter(prefix="/api", tags=["reservations"])
@@ -34,6 +35,7 @@ class ReservationIn(BaseModel):
     demandes: str = ""
     statut: str = "confirmee"  # confirmee | en_attente
     acompte: AcompteIn | None = None
+    entreprise_id: int | None = None  # séjour facturé à une entreprise (facturation différée)
 
 
 class MotifIn(BaseModel):
@@ -192,9 +194,10 @@ def creer(corps: ReservationIn, u: dict = Depends(exiger("reservations", True)))
         raise HTTPException(400, "Statut initial : confirmée ou en attente.")
     if corps.acompte and corps.acompte.mode not in MODES:
         raise HTTPException(400, "Mode de paiement inconnu.")
+    _verifier_entreprise(corps.entreprise_id)
     depart = _dates(corps.date_arrivee, corps.date_depart, corps.type_sejour, corps.nombre)
     total = _pret(ch, corps.date_arrivee, depart, corps.type_sejour, corps.nb_adultes, corps.nb_enfants)
-    r = db.inserer("reservations", {
+    r = db.inserer("reservations", {"entreprise_id": corps.entreprise_id, "accompagnants": [],
         "code": nouveau_code(), "chambre_id": ch["id"], "client_id": cl["id"], "type_sejour": corps.type_sejour,
         "date_arrivee": corps.date_arrivee.isoformat(), "date_depart": depart.isoformat(), "nb_adultes": corps.nb_adultes,
         "nb_enfants": corps.nb_enfants, "statut": corps.statut, "source": corps.source, "demandes": corps.demandes,
@@ -204,6 +207,14 @@ def creer(corps: ReservationIn, u: dict = Depends(exiger("reservations", True)))
         enregistrer_paiement(corps.acompte.montant, corps.acompte.mode, corps.acompte.reference, u, "caisse", r["id"])
     audit(u["id"], "reservation_creee", r["code"])
     return s_reservation(r, u)
+
+
+def _verifier_entreprise(eid: int | None) -> None:
+    """Une entreprise choisie doit exister et être active."""
+    if eid:
+        e = db.get("entreprises", eid)
+        if not e or not e.get("actif", True):
+            raise HTTPException(400, "Entreprise introuvable ou inactive.")
 
 
 def _charger(rid: int) -> dict:
@@ -230,6 +241,9 @@ def modifier(rid: int, corps: ReservationIn, u: dict = Depends(exiger("reservati
     champs = {"montant_total": total, "chambre_id": ch["id"], "type_sejour": corps.type_sejour,
               "date_arrivee": corps.date_arrivee.isoformat(), "date_depart": depart.isoformat(),
               "nb_adultes": corps.nb_adultes, "nb_enfants": corps.nb_enfants, "demandes": corps.demandes}
+    if corps.entreprise_id != r.get("entreprise_id"):
+        _verifier_entreprise(corps.entreprise_id)
+        champs["entreprise_id"] = corps.entreprise_id
     db.maj("reservations", rid, champs)
     r.update(champs)
     audit(u["id"], "reservation_modifiee", r["code"])
@@ -305,7 +319,8 @@ def depart(rid: int, forcer: bool = False, u: dict = Depends(exiger("reservation
         raise HTTPException(409, "Le client n'est pas en séjour.")
     # Le solde tient compte des prestations facturables non encore réglées
     d = s_reservation(r, u)
-    if d["solde"] > 0 and not (forcer and u["role"] in ("super_admin", "admin", "gerant")):
+    # Séjour facturé à une entreprise : le solde est reporté sur son compte (facture émise au départ), pas exigé du client
+    if d["solde"] > 0 and not r.get("entreprise_id") and not (forcer and u["role"] in ("super_admin", "admin", "gerant")):
         raise HTTPException(409, f"Solde à régler avant le départ : {d['solde']:,} FCFA.".replace(",", " "))
     champs = {"statut": "depart", "checkout_at": db.maintenant(), "checkout_par_id": u["id"]}
     db.maj("reservations", rid, champs)
@@ -316,6 +331,63 @@ def depart(rid: int, forcer: bool = False, u: dict = Depends(exiger("reservation
     if "minibar" in (ch.get("commodites") or []):
         creees.append(creer_service(ch, "minibar", date.today(), r["id"], notes="Inventaire du mini-bar après départ"))
     audit(u["id"], "depart", r["code"])
+    if r.get("entreprise_id"):
+        f = facturer_sejour_entreprise(r, u)
+        audit(u["id"], "facture_entreprise", f["numero"])
     res = s_reservation(r, u)
     res["services_crees"] = s_services(creees, u)
     return res
+
+
+class AccompagnantIn(BaseModel):
+    nom: str = Field(min_length=1, max_length=120)
+    prenom: str = Field("", max_length=120)
+    date_naissance: date | None = None
+    nationalite: str = Field("", max_length=80)
+    type_piece: str = Field("", max_length=40)
+    numero_piece: str = Field("", max_length=60)
+    lien: str = Field("", max_length=60)  # lien avec le client (conjoint, enfant, collègue…)
+
+
+class AccompagnantsIn(BaseModel):
+    accompagnants: list[AccompagnantIn] = Field(default_factory=list, max_length=10)
+
+
+@router.put("/reservations/{rid}/accompagnants")
+def definir_accompagnants(rid: int, corps: AccompagnantsIn, u: dict = Depends(exiger("reservations", True))):
+    """Enregistre la liste des personnes qui accompagnent le client (10 au plus) : elles figurent sur la fiche d'enregistrement."""
+    r = _charger(rid)
+    if r["statut"] in ("annulee", "no_show"):
+        raise HTTPException(409, "Réservation annulée : modification impossible.")
+    liste_ = [{**a.model_dump(), "date_naissance": a.date_naissance.isoformat() if a.date_naissance else None} for a in corps.accompagnants]
+    db.maj("reservations", rid, {"accompagnants": liste_})
+    audit(u["id"], "accompagnants", f"{r['code']} : {len(liste_)}")
+    return {"accompagnants": liste_}
+
+
+@router.get("/reservations/{rid}/fiche-enregistrement")
+def fiche_enregistrement(rid: int, u: dict = Depends(exiger("reservations"))):
+    """FICHE D'ENREGISTREMENT (GRC — Guest Registration Card) imprimable : établissement, identité complète du client, séjour,
+    accompagnants, agent d'accueil. Elle contient des données personnelles : réservée aux rôles autorisés à voir les identités."""
+    if not voit_identites(u):
+        raise HTTPException(403, "La fiche d'enregistrement contient des données personnelles : accès réservé à la direction.")
+    r = _charger(rid)
+    c, ch = db.get("clients", r["client_id"]), db.get("chambres", r["chambre_id"])
+    agent = db.get("utilisateurs", r["checkin_par_id"]) if r.get("checkin_par_id") else None
+    ent = db.get("entreprises", r["entreprise_id"]) if r.get("entreprise_id") else None
+    champs_client = ("code", "nom", "prenom", "sexe", "date_naissance", "lieu_naissance", "nationalite", "profession", "type_piece", "numero_piece",
+                     "adresse", "ville", "pays", "telephone", "email", "immatriculation", "motif_sejour", "entreprise")
+    return {
+        "hotel": {k: reglages.lire(k) for k in ("hotel_nom", "hotel_adresse", "hotel_telephone", "hotel_email", "hotel_ifu", "hotel_rccm")},
+        "format_impression": reglages.lire("impression_format"),
+        "reservation": {"code": r["code"], "statut": r["statut"], "type_sejour": r["type_sejour"], "date_arrivee": r["date_arrivee"],
+                        "date_depart": r["date_depart"], "nuits": (date.fromisoformat(r["date_depart"]) - date.fromisoformat(r["date_arrivee"])).days,
+                        "nb_adultes": r["nb_adultes"], "nb_enfants": r["nb_enfants"], "demandes": r.get("demandes", ""),
+                        "checkin_at": iso(r.get("checkin_at")), "checkout_at": iso(r.get("checkout_at"))},
+        "chambre": {"numero": ch["numero"], "nom": ch["nom"], "type": ch["type"], "categorie": ch.get("categorie")},
+        "client": {k: c.get(k) for k in champs_client},
+        "entreprise": {"code": ent["code"], "nom": ent["nom"]} if ent else None,
+        "accompagnants": r.get("accompagnants") or [],
+        "agent_accueil": f"{agent['prenom']} {agent['nom']}".strip() if agent else None,
+        "imprime_le": iso(db.maintenant()),
+    }
