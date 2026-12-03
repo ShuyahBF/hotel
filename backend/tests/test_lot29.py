@@ -65,3 +65,18 @@ def test_cle_acces(client, super_h):
     mauvaise = base64.b64encode(autre.sign(d2["defi"].encode(), ec.ECDSA(hashes.SHA256()))).decode()
     assert client.post("/api/auth/cle-acces/verifier", json={"email": e, "defi": d2["defi"], "cle_id": cid, "signature": mauvaise}).status_code == 401
     assert client.delete(f"/api/moi/cles-acces/{cid}", headers=h).json()["ok"]
+
+
+def test_gestion_cles_acces(client, super_h):
+    """Lot 30 : un agent voit et retire ses clés ; l'administrateur voit toutes les clés et en retire une ; un agent n'a pas la vue d'ensemble."""
+    e, jeton = _agent(client, super_h)
+    h = {"Authorization": f"Bearer {jeton}"}
+    k = ec.generate_private_key(ec.SECP256R1())
+    pub = base64.b64encode(k.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
+    cid = client.post("/api/moi/cles-acces", headers=h, json={"cle_publique": pub, "appareil": "Tablette bureau"}).json()["id"]
+    assert client.get("/api/admin/cles-acces", headers=h).status_code == 403
+    toutes = client.get("/api/admin/cles-acces", headers=super_h).json()
+    assert any(c["id"] == cid and c["appareil"] == "Tablette bureau" and c["email"] == e for c in toutes)
+    assert client.delete(f"/api/admin/cles-acces/{cid}", headers=super_h).status_code == 200
+    assert client.get("/api/moi/cles-acces", headers=h).json() == []
+    assert client.delete(f"/api/admin/cles-acces/{cid}", headers=super_h).status_code == 404

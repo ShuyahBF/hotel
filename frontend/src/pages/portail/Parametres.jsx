@@ -16,6 +16,7 @@ import MiniBar from "../../components/parametres/MiniBar";
 import Commodites from "../../components/parametres/Commodites";
 import DonneesTest from "../../components/parametres/DonneesTest";
 import ModeFonctionnement from "../../components/parametres/ModeFonctionnement";
+import ClesAcces from "../../components/parametres/ClesAcces";
 import WhatsApp from "../../components/parametres/WhatsApp";
 import { APropos, Audit, Modeles, Nouveautes } from "../../components/parametres/Lectures";
 
@@ -34,6 +35,7 @@ export default function Parametres() {
     { cle: "identites", libelle: "Identités visibles" },
     { cle: "paiement", libelle: "Paiement en ligne" },
     { cle: "whatsapp", libelle: "WhatsApp" },
+    ...(ecriture ? [{ cle: "cles", libelle: "Clés d'accès" }] : []),
     { cle: "minibar", libelle: "Mini-bar" },
     { cle: "commodites", libelle: "Commodités" },
     { cle: "modeles", libelle: "Modèles de messages" },
@@ -66,6 +68,7 @@ export default function Parametres() {
         {cle === "identites" && <Identites {...commun} />}
         {cle === "paiement" && <PaiementEnLigne {...commun} />}
         {cle === "whatsapp" && <WhatsApp />}
+        {cle === "cles" && ecriture && <ClesAcces toutes />}
         {cle === "minibar" && <MiniBar ecriture={ecriture} />}
         {cle === "commodites" && <Commodites ecriture={ecriture} />}
         {cle === "modeles" && <Modeles />}
