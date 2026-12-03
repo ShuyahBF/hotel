@@ -5,9 +5,9 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import db, reglages, tarifs
+from .. import comptes, db, reglages, tarifs
 from ..db import Cache
-from ..security import exiger, voit_identites
+from ..security import DIRECTION, exiger, voit_identites
 from ..serial import s_facture, s_factures
 from .auth import audit
 from .services import TYPES as TYPES_SERVICE
@@ -30,6 +30,7 @@ class FactureIn(BaseModel):
     remise: int = Field(0, ge=0)
     notes: str = ""
     inclure_services: bool = True
+    entreprise_id: int | None = None  # facture à une entreprise (compte City Ledger)
 
 
 def ligne_service(s: dict, chambre: dict | None = None) -> dict:
@@ -126,7 +127,13 @@ def detail(fid: int, u: dict = Depends(exiger("factures"))):
 
 @router.post("/factures")
 def creer(corps: FactureIn, u: dict = Depends(exiger("factures", True))):
-    """Crée un proforma ou une facture, depuis une réservation (lignes générées) ou en saisie libre."""
+    """Crée un proforma ou une facture ; le plafond de crédit d'une entreprise ne peut être dépassé que par la direction."""
+    return _creer(corps, u, forcer_plafond=u["role"] in DIRECTION)
+
+
+def _creer(corps: FactureIn, u: dict, forcer_plafond: bool = False) -> dict:
+    """Crée un proforma ou une facture, depuis une réservation (lignes générées) ou en saisie libre.
+    L'entreprise facturée est celle de la réservation (sinon celle indiquée) ; pour une facture, le plafond de crédit est contrôlé."""
     if corps.type not in ("proforma", "facture"):
         raise HTTPException(400, "Type : proforma ou facture.")
     tva = int(reglages.lire("tva_taux") or 18)
@@ -148,7 +155,15 @@ def creer(corps: FactureIn, u: dict = Depends(exiger("factures", True))):
             raise HTTPException(400, "Choisissez un client ou une réservation.")
         if not lignes:
             raise HTTPException(400, "Ajoutez au moins une ligne.")
+    entreprise_id = (r or {}).get("entreprise_id") or corps.entreprise_id
+    ent = db.get("entreprises", entreprise_id) if entreprise_id else None
+    if entreprise_id and not ent:
+        raise HTTPException(404, "Entreprise introuvable.")
+    if ent and corps.type == "facture":
+        total = tarifs.total_facture(lignes, corps.remise, tva)["total_ttc"]
+        comptes.verifier_plafond(ent, total, u, forcer_plafond)
     f = db.inserer("factures", {
+        "entreprise_id": entreprise_id,
         "numero": tarifs.numero_facture(corps.type), "type": corps.type,
         "statut": "proforma" if corps.type == "proforma" else "emise", "reservation_id": r["id"] if r else None,
         "client_id": client_id, "date_emission": db.aujourdhui(), "lignes": lignes, "remise": corps.remise, "tva_taux": tva,
@@ -242,3 +257,34 @@ def facturer_service(sid: int, u: dict = Depends(exiger("factures", True))):
         recalculer_statut(ouverte)
         return s_facture(ouverte, u, detail=True)
     return creer(FactureIn(reservation_id=s["reservation_id"], type="proforma"), u)
+
+
+def facturer_sejour_entreprise(r: dict, u: dict) -> dict:
+    """Facturation DIFFÉRÉE d'un séjour d'entreprise (au départ) : la facture du séjour est émise au nom de l'entreprise, sans exiger de solde.
+    Une facture déjà existante est rattachée à l'entreprise ; un proforma est transformé en facture ; les prestations non facturées sont ajoutées."""
+    existantes = db.liste("factures", {"reservation_id": r["id"], "statut": {"$ne": "annulee"}}, [("_id", db.ASC)])
+    reelles = [f for f in existantes if f["type"] == "facture"]
+    if not reelles:
+        proformas = [f for f in existantes if f["type"] == "proforma"]
+        if proformas:
+            f = proformas[-1]
+            champs = {"numero": tarifs.numero_facture("facture"), "type": "facture", "statut": "emise", "date_emission": db.aujourdhui(), "emis_par_id": u["id"]}
+            db.maj("factures", f["id"], champs)
+            f.update(champs)
+            _rattacher_acomptes(f)
+            recalculer_statut(f)
+            reelles = [f]
+        else:
+            res = _creer(FactureIn(reservation_id=r["id"], type="facture"), u, forcer_plafond=True)
+            return db.get("factures", res["id"])
+    for f in reelles:
+        db.maj("factures", f["id"], {"entreprise_id": r["entreprise_id"]})
+        f["entreprise_id"] = r["entreprise_id"]
+    # Prestations terminées pas encore facturées : ajoutées à la dernière facture
+    cible = reelles[-1]
+    for s in db.liste("services", {"reservation_id": r["id"], "statut": "termine", "montant": {"$gt": 0}, "facture_id": None}, [("_id", db.ASC)]):
+        cible["lignes"] = [*(cible.get("lignes") or []), ligne_service(s)]
+        db.maj("factures", cible["id"], {"lignes": cible["lignes"]})
+        db.maj("services", s["id"], {"facture_id": cible["id"]})
+    recalculer_statut(cible)
+    return cible

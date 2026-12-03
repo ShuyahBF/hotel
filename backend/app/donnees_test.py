@@ -125,7 +125,7 @@ def _sans_accent(t: str) -> str:
 # Collections qui portent le marqueur is_test : nom affiché → collection MongoDB
 COLLECTIONS_TEST = (("chambres", "chambres"), ("clients", "clients"), ("reservations", "reservations"), ("factures", "factures"),
                     ("paiements", "paiements"), ("services", "services"), ("conversations", "conversations"),
-                    ("messages", "messages"), ("personnel", "utilisateurs"), ("pointages", "pointages"), ("plannings", "plannings"))
+                    ("messages", "messages"), ("personnel", "utilisateurs"), ("pointages", "pointages"), ("plannings", "plannings"), ("entreprises", "entreprises"))
 
 
 def etat() -> dict:
@@ -588,7 +588,60 @@ def generer(mot_de_passe: str, auteur: dict | None = None) -> dict:
     db.inserer("audit", {"utilisateur_id": auteur["id"] if auteur else None, "action": "donnees_test_generees", "detail": "", "cree_le": maintenant})
     # Photos libres de droits sur les chambres et appartements (voir photos_demo.py)
     photos_demo.attacher_photos()
+    attacher_entreprises()
     return etat()
+
+
+# Entreprises fictives de démonstration : (nom, IFU, adresse, contact, plafond, délai de paiement en jours, remise %)
+ENTREPRISES_TEST = (
+    ("Faso Énergie SA", "00123456A", "Avenue Kwame N'Krumah, Ouagadougou", "TRAORÉ Mariam", 3_000_000, 30, 10),
+    ("Sahel Télécom", "00234567B", "Zone du Bois, Ouagadougou", "OUÉDRAOGO Issa", 2_000_000, 45, 5),
+    ("Banque Horizon", "00345678C", "Boulevard de la Révolution, Ouagadougou", "KABORÉ Fatimata", 5_000_000, 30, 12),
+    ("ONG Solidarité Sahel", "00456789D", "Secteur 15, Ouagadougou", "SAWADOGO Paul", 800_000, 60, 0),
+)
+
+
+def attacher_entreprises() -> int:
+    """Crée 4 entreprises fictives et leur rattache des séjours de test terminés (une seule fois : sans effet si elles existent).
+    Une partie des factures est laissée impayée ou partiellement payée pour montrer la balance âgée et le lettrage."""
+    from .routes.factures import recalculer_statut  # import tardif : évite une dépendance circulaire au démarrage
+    # Sans séjours de test (base réelle), rien n'est créé : jamais d'entreprise fictive dans des données réelles
+    if db.existe("entreprises", {"is_test": True}) or not db.existe("reservations", {"is_test": True, "statut": "depart"}):
+        return 0
+    r = random.Random(77)
+    ents = []
+    for i, (nom, ifu, adresse, contact, plafond, delai, remise) in enumerate(ENTREPRISES_TEST, 1):
+        code = f"E{i:04d}" if not db.existe("entreprises", {"code": f"E{i:04d}"}) else f"E{db.compter('entreprises') + i:04d}"
+        ents.append(db.inserer("entreprises", {
+            "code": code, "nom": nom, "ifu": ifu, "rccm": f"BF-OUA-2020-B-{r.randint(1000, 9999)}", "adresse": adresse,
+            "telephone": _tel(r), "email": f"compta@{_sans_accent(nom)}.test", "contact_nom": contact, "contact_telephone": _tel(r),
+            "plafond": plafond, "delai_jours": delai, "remise_pct": remise, "notes": "Entreprise fictive (données de test).",
+            "actif": True, "cree_le": db.maintenant(), "is_test": True}))
+    sejours = db.liste("reservations", {"is_test": True, "statut": "depart", "entreprise_id": None}, [("date_arrivee", db.DESC)], 40)
+    r.shuffle(sejours)
+    for k, sj in enumerate(sejours[:12]):
+        e = ents[k % len(ents)]
+        db.maj("reservations", sj["id"], {"entreprise_id": e["id"]})
+        for f in db.liste("factures", {"reservation_id": sj["id"], "type": "facture"}):
+            db.maj("factures", f["id"], {"entreprise_id": e["id"]})
+            f["entreprise_id"] = e["id"]
+            # Facturation différée : les règlements du client sont retirés ; 1 facture sur 4 est réglée en partie, 1 sur 4 entièrement
+            db.supprimer("paiements", {"facture_id": f["id"], "is_test": True})
+            if k % 4 == 0:
+                db.maj("factures", f["id"], {"statut": "emise"})
+                continue
+            recalculer_statut(f)
+            if k % 4 in (1, 2):
+                tot = sum(l["quantite"] * l["pu"] for l in f.get("lignes") or []) - f.get("remise", 0)
+                part = tot if k % 4 == 1 else tot // 3
+                if part > 0:
+                    db.inserer("paiements", {"facture_id": f["id"], "reservation_id": sj["id"], "entreprise_id": e["id"], "montant": part, "mode": "virement",
+                                            "reference": f"VIR-{r.randint(10000, 99999)}", "statut": "reussi", "source": "caisse", "encaisse_par_id": None,
+                                            "cree_le": db.maintenant() - timedelta(days=r.randint(1, 20)), "is_test": True})
+                    recalculer_statut(f)
+            else:
+                db.maj("factures", f["id"], {"statut": "emise"})
+    return len(ents)
 
 
 def supprimer() -> dict:
@@ -625,6 +678,9 @@ def supprimer() -> dict:
     db.supprimer("clients", {"is_test": True, "_id": {"$nin": list(utilises_cl)}})
     utilises_ch = set(db.col("reservations").distinct("chambre_id")) | set(db.col("services").distinct("chambre_id"))
     db.supprimer("chambres", {"is_test": True, "_id": {"$nin": list(utilises_ch)}})
+    # Entreprises de test : conservées seulement si des données réelles les utilisent encore
+    ent_utilisees = set(db.col("reservations").distinct("entreprise_id")) | set(db.col("factures").distinct("entreprise_id"))
+    db.supprimer("entreprises", {"is_test": True, "_id": {"$nin": [i for i in ent_utilisees if i is not None]}})
     db.supprimer("fichiers", {"is_test": True})  # photos de démonstration
     db.inserer("audit", {"utilisateur_id": None, "action": "donnees_test_supprimees", "detail": "", "cree_le": db.maintenant()})
     apres = etat()
