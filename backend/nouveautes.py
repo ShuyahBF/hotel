@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 20,
+        "titre": "Cartes NFC",
+        "description": "Au terminal de caisse, on passe une carte NFC du client : le terminal retrouve son compte et ouvre sa facture à payer. Une carte inconnue s'associe en saisissant le code client (seul un hachage de l'identifiant de la carte est gardé). Retrait d'une carte perdue possible.",
+        "date": "03/12/2026",
+        "rubrique": "Paiements",
+    },
+    {
         "lot": 19,
         "titre": "SMS de paiement mobile",
         "description": "Les terminaux peuvent lire les SMS Orange Money, Moov Money et Wave (réglable par terminal). Le serveur ne garde que les paiements reçus, propose la facture qui correspond (montant, téléphone, numéro cité) et les range dans « SMS De Paiement » : rien n'est encaissé sans la confirmation d'une personne, avec l'heure réelle du SMS. Les autres SMS du téléphone ne quittent jamais le terminal.",
