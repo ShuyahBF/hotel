@@ -30,7 +30,7 @@ FONCTIONS = {
 }
 
 # Module de droits (security.PERMS) → fonction qui doit être incluse dans l'offre
-MODULE_FONCTION = {"entreprises": "entreprises", "automations": "automations", "vehicules": "vehicules", "navette": "navette", "change": "change", "restauration": "restauration", "blanchisserie": "blanchisserie"}
+MODULE_FONCTION = {"entreprises": "entreprises", "automations": "automations", "vehicules": "vehicules", "navette": "navette", "change": "change", "restauration": "restauration", "blanchisserie": "blanchisserie", "conferences": "conferences"}
 
 
 def mode() -> str:
