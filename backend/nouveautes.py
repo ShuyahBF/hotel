@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 29,
+        "titre": "Clôture de caisse et nouvelles connexions",
+        "description": "Clôture de caisse de fin de service depuis le terminal : totaux par mode de paiement, espèces attendues et comptées, écart, ticket numéroté (la direction voit toutes les clôtures du jour). Connexion par code OTP envoyé sur WhatsApp (Transmission Universelle Liluvine) et par clé d'accès de l'appareil (biométrie), pour la future application Hôtel Management Ressources ; l'e-mail et le mot de passe restent disponibles.",
+        "date": "04/12/2026",
+        "rubrique": "Caisse",
+    },
+    {
         "lot": 28,
         "titre": "Lecture des notifications de paiement",
         "description": "Le terminal peut aussi lire les notifications des opérateurs et applications de paiement mobile (application fermée), en plus des SMS, une fois l'accès accordé dans Android. Une notification qui double un SMS (même montant, moins de 2 minutes) n'est gardée qu'une fois. Même réglage que la lecture des SMS, dans Terminaux.",
