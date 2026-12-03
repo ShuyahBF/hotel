@@ -1,5 +1,5 @@
 """Encaissements : paiements de factures, acomptes de réservation, clôture de caisse (MongoDB)."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -25,6 +25,8 @@ class PaiementIn(BaseModel):
     montant: int = Field(gt=0)
     mode: str
     reference: str = ""
+    # Encaissement fait hors connexion : date/heure RÉELLE de l'encaissement, envoyée au retour d'Internet
+    encaisse_le: datetime | None = None
 
 
 def _debut_jour(j: date) -> datetime:
@@ -64,6 +66,14 @@ def encaisser(corps: PaiementIn, u: dict = Depends(exiger("paiements", True))):
         raise HTTPException(400, "Indiquez soit une facture, soit une réservation.")
     base = {"montant": corps.montant, "mode": corps.mode, "reference": corps.reference, "statut": "reussi", "source": "caisse",
             "encaisse_par_id": u["id"], "cree_le": db.maintenant(), "is_test": False}
+    if corps.encaisse_le:
+        # Heure réelle (terminal hors connexion) : acceptée seulement si plausible (pas dans le futur, pas plus de 30 jours en arrière)
+        h = corps.encaisse_le.replace(tzinfo=None) if corps.encaisse_le.tzinfo is None else corps.encaisse_le.astimezone(timezone.utc).replace(tzinfo=None)
+        maintenant = datetime.utcnow()
+        if h > maintenant + timedelta(minutes=10) or h < maintenant - timedelta(days=30):
+            raise HTTPException(400, "Date d'encaissement invalide (futur ou de plus de 30 jours).")
+        base["cree_le"] = h
+        base["hors_ligne"] = True
     if corps.facture_id:
         f = db.get("factures", corps.facture_id)
         if not f or f["type"] != "facture" or f["statut"] == "annulee":

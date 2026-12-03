@@ -121,6 +121,7 @@ def s_paiement(p: dict, viewer: dict, cache: Cache | None = None) -> dict:
         "id": p["id"], "facture_id": p.get("facture_id"), "reservation_id": p.get("reservation_id"), "montant": p["montant"],
         "mode": p["mode"], "reference": p.get("reference", ""), "statut": p.get("statut", "reussi"), "source": p.get("source", "caisse"),
         "encaisse_par": nom_personnel(cache.get("utilisateurs", p.get("encaisse_par_id")), viewer), "cree_le": iso(p.get("cree_le")),
+        "hors_ligne": bool(p.get("hors_ligne")),
     }
 
 

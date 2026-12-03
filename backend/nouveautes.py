@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 16,
+        "titre": "Encaissement hors connexion",
+        "description": "Un encaissement fait sur le terminal Android sans Internet garde son heure RÉELLE quand il est envoyé au retour du réseau (la caisse du jour reste juste) et porte la mention « hors ligne ». Refus du serveur (solde déjà réglé, date invalide) : le paiement n'est jamais perdu en silence, le terminal le montre au caissier.",
+        "date": "03/12/2026",
+        "rubrique": "Paiements",
+    },
+    {
         "lot": 15,
         "titre": "Téléchargement de l'application caisse",
         "description": "Adresse fixe /api/caisse.apk : elle renvoie toujours vers la dernière version publiée de l'application Android « Hôtel Caisse » dans ShuyahStore. Pratique pour réinstaller sur le terminal POS (Android 5.1) sans changer de lien à chaque version.",
