@@ -228,6 +228,8 @@ INDEX = {
     "chambres": [("numero", True), ("statut", False), ("is_test", False)],
     "clients": [("code", True), ("telephone", False), ("email", False), ("is_test", False)],
     "reservations": [("code", True), ("chambre_id", False), ("client_id", False), ("statut", False), ("date_arrivee", False), ("date_depart", False), ("is_test", False)],
+    "enquetes": [("jeton", True), ("reservation_id", False)],
+    "menus": [("date", True)],
     "entreprises": [("code", True), ("nom", False), ("is_test", False)],
     "factures": [("entreprise_id", False), ("numero", True), ("reservation_id", False), ("client_id", False), ("statut", False), ("is_test", False)],
     "paiements": [("facture_id", False), ("reservation_id", False), ("cree_le", False), ("is_test", False)],

@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db, donnees_test, photos_demo, presence, seed_base
-from .routes import (admin_test, auth, automations, tv, chambres, clients, entreprises, factures, integrations, messagerie, paiements, parametres, personnel, public,
+from .routes import (admin_test, auth, automations, enquetes, menus, police, tv, chambres, clients, entreprises, factures, integrations, messagerie, paiements, parametres, personnel, public,
                      rapports, reservations, services, stats, webhooks)
 
 log = logging.getLogger("hotel")
@@ -34,7 +34,7 @@ async def cycle_de_vie(_: FastAPI):
 
 app = FastAPI(title="Gestion hôtelière", version="1.0", lifespan=cycle_de_vie)
 for module in (auth, public, chambres, clients, reservations, factures, paiements, services, personnel, messagerie,
-               stats, parametres, admin_test, webhooks, integrations, entreprises, rapports, automations, tv):
+               stats, parametres, admin_test, webhooks, integrations, entreprises, rapports, automations, tv, police, enquetes, menus):
     app.include_router(module.router)
 
 @app.get("/uploads/{nom}", include_in_schema=False)

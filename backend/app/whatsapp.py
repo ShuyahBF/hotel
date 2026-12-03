@@ -31,11 +31,18 @@ def reglages() -> dict:
             "app_secret": os.getenv("WHATSAPP_APP_SECRET", ""), "version": os.getenv("WHATSAPP_API_VERSION", "v21.0")}
 
 
+def via_liluvine() -> bool:
+    """Vrai si les messages partent par la passerelle universelle Liluvine (SAWALI) : choix par défaut dès qu'elle est configurée.
+    HOTEL_WA_FOURNISSEUR=meta force l'API Meta directe (numéro propre à l'hôtel, plus tard)."""
+    from . import liluvine  # import tardif : évite une dépendance circulaire
+    return liluvine.configure() and os.getenv("HOTEL_WA_FOURNISSEUR", "liluvine").lower() != "meta"
+
+
 def actif() -> bool:
-    """Vrai si l'envoi est possible : jeton et numéro configurés ET fonction incluse dans le mode de l'hôtel (PRO ou Business)."""
+    """Vrai si l'envoi est possible (Liluvine configurée, ou jeton et numéro Meta) ET fonction incluse dans le mode de l'hôtel (PRO ou Business)."""
     from . import modes  # import tardif : évite une dépendance circulaire
     r = reglages()
-    return bool(r["token"] and r["phone_id"]) and modes.autorise("whatsapp")
+    return (via_liluvine() or bool(r["token"] and r["phone_id"])) and modes.autorise("whatsapp")
 
 
 class ErreurWhatsApp(Exception):
@@ -86,17 +93,29 @@ def _poster(tel: str, corps: dict) -> str:
 
 
 def envoyer_texte(tel: str, texte: str, reponse_a: str | None = None) -> str:
-    """Texte libre (fenêtre de 24 h ouverte)."""
+    """Texte libre (fenêtre de 24 h ouverte ; par Liluvine, SAWALI gère lui-même la fenêtre et les modèles)."""
+    if via_liluvine():
+        from . import liluvine
+        return liluvine.envoyer(tel, texte, source=_source(), reply_to=reponse_a)
     corps = {"type": "text", "text": {"body": texte[:4096], "preview_url": False}}
     if reponse_a:
         corps["context"] = {"message_id": reponse_a}
     return _poster(tel, corps)
 
 
+def _source() -> str:
+    """Libellé de l'émetteur affiché par SAWALI au destinataire : le nom de l'hôtel."""
+    from . import reglages as reg  # import tardif : le nom `reglages` est déjà pris dans ce module
+    return str(reg.lire("hotel_nom") or "")
+
+
 def envoyer_media(tel: str, genre: str, url_publique: str, legende: str = "", nom: str = "") -> str:
     """Image, document (PDF) ou audio envoyé par son adresse publique (fenêtre ouverte)."""
     if genre not in ("image", "document", "audio"):
         raise ErreurWhatsApp("Type de pièce jointe non pris en charge par WhatsApp.")
+    if via_liluvine():  # SAWALI télécharge l'adresse publique et choisit le mode d'envoi (direct, modèle ou lien)
+        from . import liluvine
+        return liluvine.envoyer(tel, legende or nom or "Pièce jointe", media={"type": genre, "url": url_publique, "nom_fichier": nom, "legende": legende}, source=_source())
     media: dict = {"link": url_publique}
     if genre != "audio" and legende:
         media["caption"] = legende[:1024]
@@ -107,6 +126,8 @@ def envoyer_media(tel: str, genre: str, url_publique: str, legende: str = "", no
 
 def envoyer_modele(tel: str, nom: str, langue: str, variables: list[str]) -> str:
     """Message modèle approuvé par Meta (seul autorisé hors fenêtre de 24 h) ; les variables remplacent {{1}}, {{2}}…"""
+    if via_liluvine():
+        raise ErreurWhatsApp("Les modèles WhatsApp sont gérés par SAWALI : le message part en texte et SAWALI choisit le modèle hors fenêtre de 24 h.")
     modele = {"name": nom, "language": {"code": langue}}
     if variables:
         modele["components"] = [{"type": "body", "parameters": [{"type": "text", "text": str(v)[:300]} for v in variables]}]
@@ -158,6 +179,8 @@ def rendre_modele(modele: dict, variables: list[str]) -> str:
 # ------------------------------------------------------------------ fenêtre de 24 h
 def fenetre(conv: dict) -> tuple[bool, datetime | None]:
     """(ouverte ?, expiration) : la fenêtre s'ouvre à chaque message REÇU du client et dure 24 heures."""
+    if via_liluvine():  # SAWALI gère la fenêtre de 24 h et les modèles : l'hôtel peut toujours écrire
+        return True, None
     dernier = conv.get("derniere_entrant_at")
     if not dernier:
         return False, None

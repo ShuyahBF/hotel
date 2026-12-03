@@ -23,6 +23,7 @@ EVENEMENTS = {
     "paiement_recu": ("Paiement reçu", "💰 Paiement de {montant} FCFA reçu ({mode}) pour {code}.", "code, montant, mode"),
     "facture_emise": ("Facture émise", "🧾 Facture {numero} émise : {montant} FCFA ({client}).", "numero, client, montant"),
     "plafond_depasse": ("Plafond de crédit d'une entreprise dépassé", "⚠️ Plafond dépassé pour {entreprise} : encours {encours} FCFA, plafond {plafond} FCFA.", "entreprise, encours, plafond"),
+    "avis_negatif": ("Avis négatif d'un client (enquête de satisfaction)", "😞 Avis négatif : {client}, chambre {chambre}, note moyenne {montant}/5. « {extrait} »", "client, chambre, montant (note), extrait"),
     "message_entrant": ("Nouveau message WhatsApp d'un client", "💬 Nouveau message WhatsApp de {expediteur} : « {extrait} »", "expediteur, extrait"),
 }
 
@@ -49,7 +50,7 @@ def _journaliser(evenement: str, statut: str, detail: str = "") -> None:
 def _envoyer(evenement: str, texte: str, modele: str, langue: str, tel: str) -> None:
     """Envoi effectif (texte libre, ou modèle Meta si renseigné) ; l'issue est journalisée."""
     try:
-        if modele:
+        if modele and not whatsapp.via_liluvine():  # par Liluvine, SAWALI choisit lui-même le modèle
             whatsapp.envoyer_modele(tel, modele, langue or "fr", [texte[:900]])
         else:
             whatsapp.envoyer_texte(tel, texte)

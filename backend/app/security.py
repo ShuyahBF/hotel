@@ -64,6 +64,8 @@ PERMS: dict[str, dict[str, list[str]]] = {
     "entreprises": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier", "comptable"],
                     "ecriture": DIRECTION + ["comptable", "receptionniste", "vendeur"]},
     # Rapports : chaque rapport précise lui-même les rôles autorisés (routes/rapports.py)
+    "satisfaction": {"lecture": DIRECTION + ["receptionniste", "gouvernante"], "ecriture": DIRECTION + ["receptionniste"]},
+    "menu": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier"], "ecriture": DIRECTION + ["receptionniste", "vendeur"]},
     "automations": {"lecture": DIRECTION, "ecriture": DIRECTION},
     "rapports": {"lecture": DIRECTION + ["comptable", "caissier", "receptionniste", "gouvernante"], "ecriture": []},
     "messagerie": {"lecture": TOUS, "ecriture": TOUS},

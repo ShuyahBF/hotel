@@ -25,6 +25,10 @@ const Personnel = lazy(() => import("./pages/portail/Personnel"));
 const Messagerie = lazy(() => import("./pages/portail/Messagerie"));
 const Entreprises = lazy(() => import("./pages/portail/Entreprises"));
 const Automations = lazy(() => import("./pages/portail/Automations"));
+const Enquete = lazy(() => import("./pages/public/Enquete"));
+const MenuPublic = lazy(() => import("./pages/public/MenuDuJour"));
+const Satisfaction = lazy(() => import("./pages/portail/Satisfaction"));
+const MenuDuJour = lazy(() => import("./pages/portail/MenuDuJour"));
 const TvCompte = lazy(() => import("./pages/public/TvCompte"));
 const Rapports = lazy(() => import("./pages/portail/Rapports"));
 const Parametres = lazy(() => import("./pages/portail/Parametres"));
@@ -55,6 +59,8 @@ export default function App() {
         <Route path="/ma-reservation" element={<MaReservation />} />
         <Route path="/ma-reservation/:code" element={<MaReservation />} />
         <Route path="/tv" element={<TvCompte />} />
+        <Route path="/enquete/:jeton" element={<Enquete />} />
+        <Route path="/menu" element={<MenuPublic />} />
         <Route path="/connexion" element={<Connexion />} />
         <Route path="/portail" element={<Portail />}>
           <Route index element={<Page module="tableau_bord" element={<TableauDeBord />} />} />
@@ -65,6 +71,8 @@ export default function App() {
           <Route path="factures" element={<Page module="factures" element={<Factures />} />} />
           <Route path="entreprises" element={<Page module="entreprises" element={<Entreprises />} />} />
           <Route path="automations" element={<Page module="automations" element={<Automations />} />} />
+          <Route path="satisfaction" element={<Page module="satisfaction" element={<Satisfaction />} />} />
+          <Route path="menu-du-jour" element={<Page module="menu" element={<MenuDuJour />} />} />
           <Route path="rapports" element={<Page module="rapports" element={<Rapports />} />} />
           <Route path="paiements" element={<Page module="paiements" element={<Paiements />} />} />
           <Route path="services" element={<Page module="services" element={<Services />} />} />

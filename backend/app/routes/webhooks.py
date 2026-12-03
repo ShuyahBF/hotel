@@ -1,11 +1,12 @@
 """Rappels (webhooks) reçus de PawaPay et de WhatsApp (Meta). Adresses à copier dans les tableaux de bord de ces services (voir Paramètres)."""
 import hmac
+import json
 import os
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from .. import pawapay, whatsapp
+from .. import liluvine, pawapay, whatsapp
 
 router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
 
@@ -69,3 +70,17 @@ async def whatsapp_reception(request: Request):
     except Exception:
         return {"ok": False}
     return {"ok": True, **whatsapp.traiter_webhook(donnees)}
+
+
+# ------------------------------------------------------------------ Liluvine (SAWALI)
+@router.post("/liluvine-retour")
+async def liluvine_retour(request: Request):
+    """Retour de SAWALI : réponses des clients et statuts des messages. Appel signé HMAC (clé partagée LILUVINE_CLE), horodatage à ±5 minutes."""
+    brut = await request.body()
+    if not liluvine.signature_valide(brut, request.headers.get("X-Timestamp"), request.headers.get("X-Signature")):
+        raise HTTPException(401, "Signature invalide.")
+    try:
+        corps = json.loads(brut)
+    except ValueError:
+        raise HTTPException(400, "Corps JSON invalide.")
+    return {"ok": True, **liluvine.traiter_retour(corps)}

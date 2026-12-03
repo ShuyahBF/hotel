@@ -34,6 +34,12 @@ services:
         sync: false
       - key: PAWAPAY_CALLBACK_SECRET     # secret de l'adresse de rappel PawaPay (généré par Render)
         generateValue: true
+      - key: LILUVINE_URL                # adresse publique de SAWALI (WhatsApp par la transmission universelle Liluvine)
+        sync: false
+      - key: LILUVINE_EMETTEUR           # code de l'hôtel dans SAWALI (Paramètres → émetteurs Liluvine)
+        sync: false
+      - key: LILUVINE_CLE                # clé de l'émetteur (SECRET : saisie par le propriétaire dans Render, jamais dans le dépôt)
+        sync: false
       - key: WHATSAPP_TOKEN              # jeton permanent Meta (saisi dans Render)
         sync: false
       - key: WHATSAPP_PHONE_NUMBER_ID
