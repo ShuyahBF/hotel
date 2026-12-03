@@ -81,12 +81,12 @@ export default function App() {
           <Route path="automations" element={<Page module="automations" element={<Automations />} />} />
           <Route path="vehicules" element={<Page module="vehicules" element={<Vehicules />} />} />
           <Route path="navette" element={<Page module="navette" element={<Navette />} />} />
+          <Route path="tarifs-saisonniers" element={<Page module="saisonnier" element={<Saisonnier />} />} />
           <Route path="change" element={<Page module="change" element={<Change />} />} />
           <Route path="restauration" element={<Page module="restauration" element={<Restauration />} />} />
           <Route path="pressing" element={<Page module="blanchisserie" element={<Pressing />} />} />
           <Route path="salles" element={<Page module="conferences" element={<Salles />} />} />
           <Route path="telephonie" element={<Page module="telephonie" element={<Telephonie />} />} />
-          <Route path="tarifs-saisonniers" element={<Page module="saisonnier" element={<Saisonnier />} />} />
           <Route path="satisfaction" element={<Page module="satisfaction" element={<Satisfaction />} />} />
           <Route path="menu-du-jour" element={<Page module="menu" element={<MenuDuJour />} />} />
           <Route path="rapports" element={<Page module="rapports" element={<Rapports />} />} />
