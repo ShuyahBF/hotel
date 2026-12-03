@@ -61,3 +61,14 @@ def test_validation_et_droits(client, super_h):
     assert m.status_code == 200 and m.json()["nom"] == "Renommé" and m.json()["config"]["largeur"] == 42
     assert client.post(f"/api/terminaux/{t['id']}/desactiver", headers=super_h).status_code == 409   # pas encore activé
     assert client.delete(f"/api/terminaux/{t['id']}", headers=super_h).json()["supprime"] is True
+
+
+def test_config_double_ecran(client, super_h):
+    """Lot 18 : la configuration porte l'écran client et ses messages (valeurs par défaut incluses)."""
+    t = _creer(client, super_h, "Face client")
+    a = client.post("/api/terminal/activer", json={"code": t["code_activation"]}).json()
+    assert a["config"]["ecran_client"] is True and a["config"]["message_accueil"] == "Bienvenue"
+    r = client.put(f"/api/terminaux/{t['id']}", headers=super_h, json={"nom": "Face client", "config": {"ecran_client": False, "message_accueil": "Soyez les bienvenus"}})
+    assert r.status_code == 200, r.text
+    e = client.post("/api/terminal/etat", headers={"X-Terminal": a["jeton_terminal"]}, json={"version": "0.7.0"}).json()
+    assert e["config"]["ecran_client"] is False and e["config"]["message_accueil"] == "Soyez les bienvenus"

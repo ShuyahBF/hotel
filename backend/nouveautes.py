@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 18,
+        "titre": "Double écran (face client)",
+        "description": "Les terminaux à deux écrans affichent au client sa facture pendant l'encaissement : client, total, solde, montant saisi, puis un message de remerciement. Dans « Terminaux », on active ou non le double écran et on choisit le message d'accueil et de remerciement de chaque terminal.",
+        "date": "03/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 17,
         "titre": "Terminaux de caisse",
         "description": "Écran « Terminaux » : on enregistre chaque terminal POS Android, le site affiche une seule fois un code d'activation (valable 48 h, usage unique) à saisir sur le terminal. On règle ensuite à distance la largeur du ticket, le pied de ticket et les modes de paiement proposés ; on suit la version installée, la dernière connexion et les encaissements en attente ; on désactive un terminal perdu : il est refusé sur toutes les routes.",

@@ -12,7 +12,7 @@ import { Champ, Entree, Grille, Liste } from "../../components/Champs";
 import { BoutonActualiser, BoutonIcone, BoutonPrincipal } from "../../components/Boutons";
 
 // Formulaire vide d'un terminal
-const VIDE = { nom: "", config: { largeur: 32, modes: [], pied_ticket: "Merci de votre confiance" } };
+const VIDE = { nom: "", config: { largeur: 32, modes: [], pied_ticket: "Merci de votre confiance", ecran_client: true, message_accueil: "Bienvenue", message_merci: "Merci de votre visite" } };
 const LARGEURS = [{ valeur: 32, libelle: "32 caractères — papier 58 mm" }, { valeur: 42, libelle: "42 caractères" }, { valeur: 48, libelle: "48 caractères — papier 80 mm" }];
 
 // Pastille d'état : couleur + libellé
@@ -134,6 +134,11 @@ export default function Terminaux() {
               <Champ label="Largeur du ticket" aide="Selon le papier de l'imprimante intégrée"><Liste value={form.config.largeur} onChange={(e) => majConfig("largeur", Number(e.target.value))} options={LARGEURS} /></Champ>
               <Champ label="Pied de ticket"><Entree maxLength={120} value={form.config.pied_ticket} onChange={(e) => majConfig("pied_ticket", e.target.value)} /></Champ>
             </Grille>
+            <Grille>
+              <Champ label="Message d'accueil (écran client)" aide="Affiché sur le 2e écran quand aucune facture n'est en cours"><Entree maxLength={80} value={form.config.message_accueil} onChange={(e) => majConfig("message_accueil", e.target.value)} /></Champ>
+              <Champ label="Message de remerciement (écran client)"><Entree maxLength={80} value={form.config.message_merci} onChange={(e) => majConfig("message_merci", e.target.value)} /></Champ>
+            </Grille>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.config.ecran_client !== false} onChange={(e) => majConfig("ecran_client", e.target.checked)} />Utiliser le double écran (face client) si le terminal en possède un</label>
             <Champ label="Modes de paiement proposés" aide="Aucun coché = tous les modes">
               <div className="flex flex-wrap gap-3">{modes.map((m) => (
                 <label key={m.cle} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={form.config.modes.includes(m.cle)} onChange={() => majConfig("modes", basculer(form.config.modes, m.cle))} />{m.libelle}</label>
