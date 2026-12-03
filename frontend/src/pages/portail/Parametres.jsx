@@ -15,6 +15,7 @@ import { Identites, PaiementEnLigne } from "../../components/parametres/Identite
 import MiniBar from "../../components/parametres/MiniBar";
 import Commodites from "../../components/parametres/Commodites";
 import DonneesTest from "../../components/parametres/DonneesTest";
+import ModeFonctionnement from "../../components/parametres/ModeFonctionnement";
 import WhatsApp from "../../components/parametres/WhatsApp";
 import { APropos, Audit, Modeles, Nouveautes } from "../../components/parametres/Lectures";
 
@@ -28,6 +29,7 @@ export default function Parametres() {
   // Rubriques disponibles (Données de test : super-administrateur seulement ; Journal : droit « utilisateurs »)
   const rubriques = [
     { cle: "etablissement", libelle: "Établissement" },
+    ...(user.role === "super_admin" ? [{ cle: "mode", libelle: "Mode De Fonctionnement" }] : []),
     { cle: "facturation", libelle: "Facturation et impression" },
     { cle: "identites", libelle: "Identités visibles" },
     { cle: "paiement", libelle: "Paiement en ligne" },
@@ -59,6 +61,7 @@ export default function Parametres() {
       </div>
       <div className="max-w-4xl" key={cle}>
         {cle === "etablissement" && <Etablissement {...commun} />}
+        {cle === "mode" && user.role === "super_admin" && <ModeFonctionnement {...commun} />}
         {cle === "facturation" && <Facturation {...commun} />}
         {cle === "identites" && <Identites {...commun} />}
         {cle === "paiement" && <PaiementEnLigne {...commun} />}

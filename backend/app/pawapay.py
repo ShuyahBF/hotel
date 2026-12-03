@@ -27,8 +27,9 @@ def reglages() -> dict:
 
 
 def actif() -> bool:
-    """Vrai si PawaPay est choisi comme fournisseur ET qu'une clé API est configurée."""
-    return config.PAIEMENT_FOURNISSEUR == "pawapay" and bool(reglages()["token"])
+    """Vrai si PawaPay est choisi comme fournisseur, qu'une clé API est configurée ET que la fonction est incluse dans le mode (PRO ou Business)."""
+    from . import modes  # import tardif : évite une dépendance circulaire
+    return config.PAIEMENT_FOURNISSEUR == "pawapay" and bool(reglages()["token"]) and modes.autorise("pawapay")
 
 
 def appel(methode: str, chemin: str, corps: dict | None = None) -> tuple[int, dict]:
@@ -131,6 +132,8 @@ def _creer_paiement(depot: dict) -> None:
         "cree_le": db.maintenant(), "is_test": False})
     if r["statut"] == "en_attente" and paye_reservation(r["id"]) >= r.get("acompte_demande", 0):
         db.maj("reservations", r["id"], {"statut": "confirmee"})
+    from . import automations  # import tardif : évite une dépendance circulaire
+    automations.declencher("paiement_recu", code=r["code"], montant=depot["montant"], mode=mode_depuis_operateur(depot.get("provider")))
 
 
 def relire(depot_id: str) -> dict | None:

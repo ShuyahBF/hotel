@@ -85,6 +85,7 @@ def encaisser(corps: PaiementIn, u: dict = Depends(exiger("paiements", True))):
         if r["statut"] == "en_attente":
             db.maj("reservations", r["id"], {"statut": "confirmee"})
     audit(u["id"], "paiement", f"{corps.montant} {corps.mode}")
+    _notifier_paiement(p)
     return s_paiement(p, u)
 
 
@@ -128,3 +129,10 @@ def caisse(jour: date | None = None, u: dict = Depends(exiger("paiements"))):
         agent = cache.get("utilisateurs", aid) if aid else None
         par_agent.append({"agent": nom_personnel(agent, u) if agent else "En ligne (site)", "total": t, "nombre": n})
     return {"jour": jour.isoformat(), "total": sum(m["total"] for m in par_mode), "par_mode": par_mode, "par_agent": par_agent}
+
+
+def _notifier_paiement(p: dict) -> None:
+    """Notification « paiement reçu » au responsable (jamais d'identité : code du séjour seulement)."""
+    from .. import automations
+    r = db.get("reservations", p["reservation_id"]) if p.get("reservation_id") else None
+    automations.declencher("paiement_recu", code=r["code"] if r else "—", montant=p["montant"], mode=MODES_LIBELLES.get(p["mode"], p["mode"]))

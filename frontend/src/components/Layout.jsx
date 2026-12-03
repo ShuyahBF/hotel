@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  BarChart3, BedDouble, Building2, CalendarCheck, ClipboardCheck, CreditCard, Globe, LayoutDashboard, LogIn, LogOut, Menu, MessageCircle, Receipt, Settings,
+  BarChart3, BedDouble, Bell, Building2, CalendarCheck, ClipboardCheck, CreditCard, Globe, LayoutDashboard, LogIn, LogOut, Menu, MessageCircle, Receipt, Settings,
   ShieldCheck, Sparkles, UserCircle, Users, UsersRound, X, Clock3,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -29,6 +29,7 @@ const MENU = [
   { to: "/portail/services", libelle: "Services de chambre", icone: Sparkles, module: "services", bulle: "services" },
   { to: "/portail/personnel", libelle: "Personnel", icone: UsersRound, module: "personnel" },
   { to: "/portail/messagerie", libelle: "Centre de messagerie", icone: MessageCircle, module: "messagerie", bulle: "messagerie" },
+  { to: "/portail/automations", libelle: "Automations", icone: Bell, module: "automations" },
   { to: "/portail/rapports", libelle: "Rapports", icone: BarChart3, module: "rapports" },
   { to: "/portail/parametres", libelle: "Paramètres", icone: Settings, module: "parametres" },
 ];

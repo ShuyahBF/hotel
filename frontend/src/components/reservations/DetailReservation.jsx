@@ -1,7 +1,7 @@
 // Détail d'une réservation (Modal apercu) : récapitulatif, montants, prestations, factures, paiements et actions en pictogrammes.
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarCheck, ClipboardCheck, ClipboardSignature, CreditCard, FileText, LogIn, LogOut, Pencil, Printer, Receipt, UserX, XCircle } from "lucide-react";
+import { CalendarCheck, ClipboardCheck, ClipboardSignature, CreditCard, FileText, LogIn, LogOut, Pencil, Printer, Receipt, Tv, UserX, XCircle } from "lucide-react";
 import Modal from "../Modal";
 import { BoutonIcone } from "../Boutons";
 import Etat from "../Etat";
@@ -12,6 +12,7 @@ import { BoutonPrincipal } from "../Boutons";
 import EncaisserModal from "../paiements/EncaisserModal";
 import NouvelleReservation from "./NouvelleReservation";
 import FicheEnregistrement from "./FicheEnregistrement";
+import EncartCodeTv from "./EncartCodeTv";
 import { useFlux } from "./FluxArriveeDepart";
 import { get, post } from "../../lib/api";
 import { avecAvis } from "../../lib/avis";
@@ -25,6 +26,7 @@ const Info = ({ l, children }) => <div><p className="text-[11px] font-semibold u
 export default function DetailReservation({ id, onFermer, onChange }) {
   const { peut, user } = useAuth();
   const [grc, setGrc] = useState(false); // fiche d'enregistrement ouverte
+  const [codeTv, setCodeTv] = useState(null); // résultat d'un « Nouveau code TV »
   const navigate = useNavigate();
   const [r, setR] = useState(null);
   const [erreur, setErreur] = useState("");
@@ -48,6 +50,9 @@ export default function DetailReservation({ id, onFermer, onChange }) {
       navigate(`/portail/factures?ouvrir=${f.id}`);
     } catch { /* déjà signalé */ }
   };
+  // Nouveau code TV : annule l'ancien code, l'envoie par WhatsApp (ou le montre à la réception si l'envoi échoue)
+  const nouveauCodeTv = () => avecAvis("Génération du code TV en cours…", () => post(`/reservations/${id}/code-tv`), (x) => (x.envoye ? "Code TV envoyé par WhatsApp." : "Code TV généré."))
+    .then((tv) => setCodeTv(tv)).catch(() => {});
   const confirmerAnnulation = () => avecAvis("Annulation en cours…", () => post(`/reservations/${id}/annuler`, { motif }), "Réservation annulée.").then(() => { setAnnuler(false); rafraichir(); }).catch(() => {});
 
   if (erreur) return <Modal titre="Réservation" icone={ClipboardCheck} onFermer={onFermer}><p className="text-rose-700">{erreur}</p></Modal>;
@@ -64,6 +69,7 @@ export default function DetailReservation({ id, onFermer, onChange }) {
       {st === "arrivee" && <BoutonIcone icone={LogOut} couleur="orange" titre="Enregistrer le départ" onClick={() => flux.depart(r)} />}
       {["en_attente", "confirmee"].includes(st) && r.date_arrivee <= aujourdhui() && <BoutonIcone icone={UserX} couleur="orange" titre="Client absent (no-show)" onClick={() => action("no-show", "Marquage en cours…", "Client marqué absent.")} />}
       {["en_attente", "confirmee"].includes(st) && <BoutonIcone icone={XCircle} couleur="rouge" titre="Annuler la réservation" onClick={() => setAnnuler(true)} />}
+      {st === "arrivee" && ecriture && <BoutonIcone icone={Tv} couleur="bleu" titre="Nouveau code TV" onClick={nouveauCodeTv} />}
       {user?.voit_identites && <BoutonIcone icone={ClipboardSignature} couleur="violet" titre="Fiche d'enregistrement" onClick={() => setGrc(true)} />}
       <BoutonIcone icone={FileText} couleur="violet" titre="Créer un proforma" onClick={() => facturer("proforma")} />
       <BoutonIcone icone={Receipt} couleur="bleu" titre="Créer la facture" onClick={() => facturer("facture")} />
@@ -114,6 +120,7 @@ export default function DetailReservation({ id, onFermer, onChange }) {
       {encaisser && <EncaisserModal reservation={{ id: r.id, code: r.code, solde: r.solde }} onFermer={() => setEncaisser(false)} onFait={() => { setEncaisser(false); rafraichir(); }} />}
       {grc && <FicheEnregistrement id={id} onFermer={() => setGrc(false)} />}
       {modifier && <NouvelleReservation reservation={r} onFermer={() => setModifier(false)} onFait={() => { setModifier(false); rafraichir(); }} />}
+      {codeTv && <EncartCodeTv tv={codeTv} chambre={r.chambre_numero} onFermer={() => setCodeTv(null)} />}
       {annuler && (
         <Modal titre="Annuler la réservation" sousTitre={r.code} icone={XCircle} couleur="rouge" onFermer={() => setAnnuler(false)}
           pied={<><BoutonPrincipal couleur="clair" onClick={() => setAnnuler(false)}>Retour</BoutonPrincipal><BoutonPrincipal couleur="rouge" onClick={confirmerAnnulation}>Annuler la réservation</BoutonPrincipal></>}>

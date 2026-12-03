@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import lot
-from .. import cache, config, db, pawapay, reglages, security, tarifs
+from .. import automations, cache, config, db, pawapay, reglages, security, tarifs
 from ..serial import iso, paye_reservation, s_chambre
 from .clients import prochain_code
 from .reservations import _pret, nouveau_code
@@ -163,6 +163,8 @@ def reserver(corps: ReservationPublique, request: Request):
         "montant_total": total, "acompte_demande": -(-total * pct // 100 // 100) * 100, "checkin_at": None, "checkout_at": None,
         "checkin_par_id": None, "checkout_par_id": None, "cree_par_id": None, "cree_le": db.maintenant(), "is_test": False})
     delai = int(reglages.lire("delai_option_heures") or 24)
+    automations.declencher("reservation_en_ligne", code=r["code"], client=f"Client {cl['code']}", chambre=ch["numero"], arrivee=r["date_arrivee"],
+                           depart=r["date_depart"], montant=total)
     return {"code": r["code"], "montant_total": total, "acompte_demande": r["acompte_demande"], "date_arrivee": r["date_arrivee"],
             "date_depart": r["date_depart"], "chambre": f"{ch['numero']} · {ch['nom']}",
             "expire_le": iso(datetime.utcnow() + timedelta(hours=delai))}

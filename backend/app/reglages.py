@@ -24,6 +24,11 @@ DEFAUTS = {
     "acompte_pourcentage": 30,
     "delai_option_heures": 24,  # une réservation du site non payée est libérée après ce délai
     "roles_identites_visibles": ["super_admin", "admin", "gerant"],
+    "mode_fonctionnement": "business",  # basic | pro | business (super-administrateur)
+    "tv_modele_wa": "",  # modèle Meta du code TV (variables : chambre, code, adresse) ; vide = texte libre
+    "tv_modele_langue": "fr",
+    "responsable_nom": "",
+    "responsable_whatsapp": "",  # contact prévenu par les automations
     "paiement_modes_en_ligne": ["orange_money", "moov_money", "wave", "carte"],
 }
 

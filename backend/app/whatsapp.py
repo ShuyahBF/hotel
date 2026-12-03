@@ -32,9 +32,10 @@ def reglages() -> dict:
 
 
 def actif() -> bool:
-    """Vrai si l'envoi est possible (jeton et numéro configurés)."""
+    """Vrai si l'envoi est possible : jeton et numéro configurés ET fonction incluse dans le mode de l'hôtel (PRO ou Business)."""
+    from . import modes  # import tardif : évite une dépendance circulaire
     r = reglages()
-    return bool(r["token"] and r["phone_id"])
+    return bool(r["token"] and r["phone_id"]) and modes.autorise("whatsapp")
 
 
 class ErreurWhatsApp(Exception):
@@ -273,6 +274,11 @@ def recevoir_message(m: dict, contacts: list[dict]) -> bool:
         "media_nom": media_nom, "reponse_a_id": reponse["id"] if reponse else None, "modele": "", "transfere": False, "envoye_at": envoye,
         "distribue_at": maintenant, "lu_at": None, "echec_at": None, "wa_message_id": wa_id, "is_test": False})
     db.maj("conversations", conv["id"], {"dernier_message_at": maintenant, "derniere_entrant_at": maintenant})
+    # Notification au responsable (sauf s'il écrit lui-même au numéro de l'hôtel) ; identité masquée : code client ou 4 derniers chiffres
+    from . import automations, reglages as reg  # import tardif : évite une dépendance circulaire
+    if tel[-8:] != chiffres(reg.lire("responsable_whatsapp"))[-8:] or not tel:
+        cl = db.get("clients", conv["client_id"]) if conv.get("client_id") else None
+        automations.declencher("message_entrant", expediteur=f"Client {cl['code']}" if cl else f"visiteur •••• {tel[-4:]}", extrait=(corps or "[pièce jointe]")[:80])
     return True
 
 

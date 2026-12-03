@@ -5,7 +5,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import comptes, db, reglages, tarifs
+from .. import automations, comptes, db, reglages, tarifs
 from ..db import Cache
 from ..security import DIRECTION, exiger, voit_identites
 from ..serial import s_facture, s_factures
@@ -177,6 +177,9 @@ def _creer(corps: FactureIn, u: dict, forcer_plafond: bool = False) -> dict:
         _rattacher_acomptes(f)
         recalculer_statut(f)
     audit(u["id"], f"{corps.type}_cree", f["numero"])
+    if corps.type == "facture":
+        cl = db.get("clients", client_id)
+        automations.declencher("facture_emise", numero=f["numero"], client=f"Client {cl['code']}", montant=tarifs.total_facture(lignes, corps.remise, tva)["total_ttc"])
     return s_facture(f, u, detail=True)
 
 

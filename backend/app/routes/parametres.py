@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 import lot
 from nouveautes import NOUVEAUTES
-from .. import db, reglages, security
+from .. import db, modes, reglages, security
 from ..anonymisation import nom_personnel
 from ..db import Cache
 from ..security import ROLES, exiger
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api", tags=["parametres"])
 
 # Réglages modifiables et leur type attendu
 CHAMPS_TEXTE = ["hotel_nom", "hotel_slogan", "hotel_adresse", "hotel_telephone", "hotel_email", "hotel_description",
-                "devise", "heure_arrivee", "heure_depart", "hotel_ifu", "hotel_rccm", "facture_pied"]
+                "devise", "heure_arrivee", "heure_depart", "hotel_ifu", "hotel_rccm", "facture_pied", "tv_modele_wa", "tv_modele_langue"]
 CHAMPS_ENTIERS = {"tva_taux": (0, 40), "acompte_pourcentage": (0, 100), "delai_option_heures": (1, 720)}
 MODES_EN_LIGNE = {"orange_money", "moov_money", "wave", "carte"}
 
@@ -76,6 +76,22 @@ def ecrire(corps: dict, u: dict = Depends(exiger("parametres", True))):
             reglages.ecrire(cle, val)
             security.ROLES_IDENTITES.clear()
             security.ROLES_IDENTITES.update(val)
+        elif cle == "mode_fonctionnement":
+            # Le mode de fonctionnement (Basic / PRO / Business) ne se change que par le super-administrateur
+            if u["role"] != "super_admin":
+                raise HTTPException(403, "Seul le super-administrateur peut changer le mode de fonctionnement.")
+            if val not in modes.MODES:
+                raise HTTPException(400, "Mode : basic, pro ou business.")
+            reglages.ecrire(cle, val)
+        elif cle == "responsable_nom":
+            if not isinstance(val, str) or len(val) > 120:
+                raise HTTPException(400, "Nom du responsable invalide.")
+            reglages.ecrire(cle, val.strip())
+        elif cle == "responsable_whatsapp":
+            # Numéro au format international (chiffres, +, espaces) ; vide = aucune notification
+            if not isinstance(val, str) or (val.strip() and not re.fullmatch(r"\+?[0-9 ().-]{8,20}", val.strip())):
+                raise HTTPException(400, "Numéro WhatsApp du responsable invalide (format international, ex. +226 70 12 34 56).")
+            reglages.ecrire(cle, val.strip())
         elif cle == "paiement_modes_en_ligne":
             if not isinstance(val, list) or not val or any(m not in MODES_EN_LIGNE for m in val):
                 raise HTTPException(400, "Modes de paiement en ligne invalides.")
