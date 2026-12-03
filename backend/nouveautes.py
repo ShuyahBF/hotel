@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 28,
+        "titre": "Lecture des notifications de paiement",
+        "description": "Le terminal peut aussi lire les notifications des opérateurs et applications de paiement mobile (application fermée), en plus des SMS, une fois l'accès accordé dans Android. Une notification qui double un SMS (même montant, moins de 2 minutes) n'est gardée qu'une fois. Même réglage que la lecture des SMS, dans Terminaux.",
+        "date": "04/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 27,
         "titre": "Lecture des SMS de paiement comme auRor",
         "description": "L'analyse des SMS reprend les règles d'auRor : le solde annoncé n'est plus pris pour le montant, les promotions sont écartées, le numéro de transaction Orange est lu, les dépôts et versements sont reconnus. La page « SMS De Paiement » a des onglets (À vérifier, Confirmés, Rejetés, Ignorés, Tous) et un récapitulatif par opérateur.",

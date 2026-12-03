@@ -75,3 +75,13 @@ def test_analyse_comme_auror():
 def test_liste_recapitulatif(client, super_h):
     r = client.get("/api/sms-paiements?statut=tous", headers=super_h).json()
     assert set(r["compteurs"]) == {"a_verifier", "confirme", "rejete", "ignore"} and isinstance(r["operateurs"], list)
+
+
+def test_notification_doublon_du_sms(client, super_h):
+    """Une notification qui double un SMS (même montant, moins de 2 minutes) n'est pas gardée deux fois."""
+    base = datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc)
+    m = 7000 + int(uuid.uuid4().int % 900)
+    sms = {"expediteur": "OrangeMoney", "texte": f"Vous avez recu {m} FCFA de 70123456", "recu_le": base.isoformat()}
+    notif = {"expediteur": "Orange Money", "texte": f"Vous avez recu {m} FCFA de 70123456.", "recu_le": (base + timedelta(seconds=40)).isoformat(), "source": "notification"}
+    r = client.post("/api/sms-paiements/lot", headers=super_h, json={"sms": [sms, notif]}).json()
+    assert r["gardes"] == 1 and r["doublons"] == 1
