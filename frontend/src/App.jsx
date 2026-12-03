@@ -30,6 +30,7 @@ const MenuPublic = lazy(() => import("./pages/public/MenuDuJour"));
 const Vehicules = lazy(() => import("./pages/portail/Vehicules"));
 const Navette = lazy(() => import("./pages/portail/Navette"));
 const Change = lazy(() => import("./pages/portail/Change"));
+const Restauration = lazy(() => import("./pages/portail/Restauration"));
 const Satisfaction = lazy(() => import("./pages/portail/Satisfaction"));
 const MenuDuJour = lazy(() => import("./pages/portail/MenuDuJour"));
 const TvCompte = lazy(() => import("./pages/public/TvCompte"));
@@ -77,6 +78,7 @@ export default function App() {
           <Route path="vehicules" element={<Page module="vehicules" element={<Vehicules />} />} />
           <Route path="navette" element={<Page module="navette" element={<Navette />} />} />
           <Route path="change" element={<Page module="change" element={<Change />} />} />
+          <Route path="restauration" element={<Page module="restauration" element={<Restauration />} />} />
           <Route path="satisfaction" element={<Page module="satisfaction" element={<Satisfaction />} />} />
           <Route path="menu-du-jour" element={<Page module="menu" element={<MenuDuJour />} />} />
           <Route path="rapports" element={<Page module="rapports" element={<Rapports />} />} />

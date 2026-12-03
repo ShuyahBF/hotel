@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 10,
+        "titre": "Restauration et room service",
+        "description": "Carte du restaurant (plats par catégorie, disponibilité), commandes en room service, sur place ou à emporter suivies de la cuisine au service (nouvelle, en préparation, prête, servie), écran Cuisine qui se rafraîchit seul, imputation sur la chambre (la commande servie s'ajoute à la facture du séjour, une seule fois) ou paiement immédiat, résumé des ventes du jour. Nouveaux rôles : cuisinier et serveur. Module « restauration » accordé par souscription.",
+        "date": "03/12/2026",
+        "rubrique": "Restauration",
+    },
+    {
         "lot": 9,
         "titre": "Travail hors connexion et modules accordés par souscription",
         "description": "Quand Internet est coupé, le site s'ouvre quand même (coquille mise en cache), affiche les dernières données lues et garde les actions (réservation, client, encaissement, arrivée, départ, services, change…) dans une file d'attente sur le poste ; au retour d'Internet elles sont rejouées dans l'ordre, sans doublon, et les conflits (ex. chambre déjà prise) sont signalés au lieu d'être perdus. Le super-administrateur coche aussi les modules accordés à l'hôtel selon sa souscription (Paramètres → Mode de fonctionnement).",

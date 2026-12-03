@@ -39,7 +39,7 @@ export const MODES_PAIEMENT = {
 };
 export const ROLES = {
   super_admin: "Super-Administrateur", admin: "Administrateur", gerant: "Gérant", receptionniste: "Réceptionniste", vendeur: "Vendeur",
-  caissier: "Caissier", comptable: "Comptable", gouvernante: "Gouvernante", agent_etage: "Agent d'étage", maintenance: "Technicien de maintenance",
+  caissier: "Caissier", comptable: "Comptable", gouvernante: "Gouvernante", agent_etage: "Agent d'étage", maintenance: "Technicien de maintenance", cuisinier: "Cuisinier", serveur: "Serveur",
 };
 export const EQUIPES = {
   matin: { libelle: "Matin", classe: "bg-amber-100 text-amber-900" },

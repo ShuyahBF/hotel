@@ -25,6 +25,8 @@ ROLES = {
     "gouvernante": "Gouvernante",
     "agent_etage": "Agent d'étage",
     "maintenance": "Technicien de maintenance",
+    "cuisinier": "Cuisinier",
+    "serveur": "Serveur",
 }
 
 # Seuls ces rôles voient les identités (noms du personnel et des clients).
@@ -67,6 +69,8 @@ PERMS: dict[str, dict[str, list[str]]] = {
     "vehicules": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier"], "ecriture": DIRECTION + ["receptionniste", "vendeur"]},
     "navette": {"lecture": DIRECTION + ["receptionniste", "vendeur", "agent_etage"], "ecriture": DIRECTION + ["receptionniste"]},
     "change": {"lecture": DIRECTION + ["caissier", "comptable"], "ecriture": DIRECTION + ["caissier"]},
+    "restauration": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier", "comptable", "cuisinier", "serveur"],
+                     "ecriture": DIRECTION + ["receptionniste", "vendeur", "caissier", "cuisinier", "serveur"]},
     # Rapports : chaque rapport précise lui-même les rôles autorisés (routes/rapports.py)
     "satisfaction": {"lecture": DIRECTION + ["receptionniste", "gouvernante"], "ecriture": DIRECTION + ["receptionniste"]},
     "menu": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier"], "ecriture": DIRECTION + ["receptionniste", "vendeur"]},

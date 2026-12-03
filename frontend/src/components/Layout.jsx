@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   BarChart3, BedDouble, Bell, Building2, CalendarCheck, ClipboardCheck, CreditCard, Globe, LayoutDashboard, LogIn, LogOut, Menu, MessageCircle, Receipt, Settings,
-  ShieldCheck, Sparkles, Star, UtensilsCrossed, Car, Plane, Banknote, UserCircle, Users, UsersRound, X, Clock3,
+  ShieldCheck, Sparkles, Star, UtensilsCrossed, Car, Plane, Banknote, ChefHat, UserCircle, Users, UsersRound, X, Clock3,
 } from "lucide-react";
 import { toast } from "sonner";
 import { get, post } from "../lib/api";
@@ -34,6 +34,7 @@ const MENU = [
   { to: "/portail/vehicules", libelle: "Location de véhicules", icone: Car, module: "vehicules" },
   { to: "/portail/navette", libelle: "Navette aéroport", icone: Plane, module: "navette" },
   { to: "/portail/change", libelle: "Opérations de change", icone: Banknote, module: "change" },
+  { to: "/portail/restauration", libelle: "Restauration Et Room Service", icone: ChefHat, module: "restauration" },
   { to: "/portail/satisfaction", libelle: "Satisfaction", icone: Star, module: "satisfaction" },
   { to: "/portail/menu-du-jour", libelle: "Menu du jour", icone: UtensilsCrossed, module: "menu" },
   { to: "/portail/rapports", libelle: "Rapports", icone: BarChart3, module: "rapports" },
