@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from .. import db
 from ..anonymisation import nom_client, nom_personnel
-from ..security import exiger
+from ..security import PERMS, exiger
 from ..serial import s_facture
 from .auth import audit
 
@@ -68,8 +68,13 @@ def associer(uid: str, corps: AssocierIn, u: dict = Depends(exiger("paiements", 
 @router.delete("/nfc/{uid}")
 def dissocier(uid: str, u: dict = Depends(exiger("paiements", True))):
     """Retire l'association d'une carte (carte perdue)."""
-    if not db.supprimer("cartes_nfc", {"hash": _hache(uid)}):
+    h = _hache(uid)
+    a = db.un("cartes_nfc", {"hash": h})
+    if not a:
         raise HTTPException(404, "Carte inconnue.")
+    if a.get("utilisateur_id") and u["role"] not in PERMS["utilisateurs"]["ecriture"]:      # carte du personnel : retrait réservé aux administrateurs
+        raise HTTPException(403, "Seul un administrateur peut retirer la carte d'un membre du personnel.")
+    db.supprimer("cartes_nfc", {"hash": h})
     audit(u["id"], "carte_nfc_retiree", "")
     return {"ok": True}
 

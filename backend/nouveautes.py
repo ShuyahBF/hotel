@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 26,
+        "titre": "Retrait des cartes NFC depuis le terminal",
+        "description": "Une carte perdue ou rendue se retire depuis le terminal (bouton « Retirer une carte NFC », puis passage de la carte). La carte d'un membre du personnel ne peut être retirée que par un administrateur.",
+        "date": "04/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 25,
         "titre": "Imputation sur la chambre depuis le terminal",
         "description": "Le terminal de caisse peut imputer une commande de restauration (sur place, à emporter, room service) ou un dépôt de pressing sur la chambre d'un client en séjour : liste des séjours en cours, ticket avec la chambre et une ligne de signature. Rien à régler à la caisse ; le montant rejoint la facture du séjour.",
