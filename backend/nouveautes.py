@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 4,
+        "titre": "Plan visuel des réservations, taxes sur factures et impression A4 / A5 / ticket",
+        "description": "Diagramme de Gantt des chambres (occupation par jour, barres de séjour, création par glissement) ; taxes comprises dans le montant net (TVA, taxe de développement touristique…) détaillées sur les factures ; impression A4, A5 ou ticket de caisse 80 / 58 mm.",
+        "date": "03/12/2026",
+        "rubrique": "Facturation et impression",
+    },
+    {
         "lot": 3,
         "titre": "Paiement PawaPay et Centre de Messagerie WhatsApp",
         "description": "Paiement Mobile Money par la page sécurisée PawaPay (rappels et relecture), messagerie WhatsApp comme SAWALI : messages reçus, fenêtre de 24 h, modèles approuvés par Meta, accusés, envoi groupé.",

@@ -1,5 +1,5 @@
 // Création / modification d'un proforma ou d'une facture (Modal xl).
-//  - « Depuis un séjour » : le serveur génère les lignes (hébergement, taxe de séjour, prestations terminées) ;
+//  - « Depuis un séjour » : le serveur génère les lignes (hébergement et prestations terminées ; les taxes sont comprises dans les prix) ;
 //  - « Saisie libre » : client + lignes (libellé, quantité, prix unitaire TTC) + remise.
 // Modification : lignes, remise et notes (proforma, ou facture sans paiement).
 import React, { useEffect, useState } from "react";
@@ -96,7 +96,7 @@ export default function CreerFacture({ facture, onFermer, onFait }) {
       <Section titre="Remise et notes" icone={FileText} couleur="orange">
         <Grille>
           <Champ label="Remise (FCFA)"><Entree type="number" min="0" value={remise} onChange={m((e) => setRemise(e.target.value))} /></Champ>
-          {(edition || mode === "libre") && <p className="self-end rounded-lg bg-white p-2 text-sm ring-1 ring-slate-200">Total TTC : <b>{fcfa(total)}</b></p>}
+          {(edition || mode === "libre") && <p className="self-end rounded-lg bg-white p-2 text-sm ring-1 ring-slate-200">Net à payer (taxes comprises) : <b>{fcfa(total)}</b></p>}
         </Grille>
         <Champ label="Notes (imprimées sur le document)" className="mt-3"><ZoneTexte value={notes} onChange={m((e) => setNotes(e.target.value))} /></Champ>
       </Section>

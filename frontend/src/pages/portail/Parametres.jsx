@@ -10,6 +10,7 @@ import PageEntete from "../../components/PageEntete";
 import Chargement from "../../components/Chargement";
 import { Champ, Liste } from "../../components/Champs";
 import Etablissement from "../../components/parametres/Etablissement";
+import Facturation from "../../components/parametres/Facturation";
 import { Identites, PaiementEnLigne } from "../../components/parametres/Identites";
 import MiniBar from "../../components/parametres/MiniBar";
 import Commodites from "../../components/parametres/Commodites";
@@ -27,6 +28,7 @@ export default function Parametres() {
   // Rubriques disponibles (Données de test : super-administrateur seulement ; Journal : droit « utilisateurs »)
   const rubriques = [
     { cle: "etablissement", libelle: "Établissement" },
+    { cle: "facturation", libelle: "Facturation et impression" },
     { cle: "identites", libelle: "Identités visibles" },
     { cle: "paiement", libelle: "Paiement en ligne" },
     { cle: "whatsapp", libelle: "WhatsApp" },
@@ -57,6 +59,7 @@ export default function Parametres() {
       </div>
       <div className="max-w-4xl" key={cle}>
         {cle === "etablissement" && <Etablissement {...commun} />}
+        {cle === "facturation" && <Facturation {...commun} />}
         {cle === "identites" && <Identites {...commun} />}
         {cle === "paiement" && <PaiementEnLigne {...commun} />}
         {cle === "whatsapp" && <WhatsApp />}

@@ -22,7 +22,7 @@ export default function NouvelleReservation({ initial = {}, reservation, onFerme
     adultes: reservation.nb_adultes, enfants: reservation.nb_enfants, chambre_id: String(reservation.chambre_id),
     source: reservation.source, statut: reservation.statut, demandes: reservation.demandes || "", acompte: "", mode: "especes", typeChambre: "",
   } : {
-    client: null, type_sejour: "nuit", arrivee: initial.arrivee || aujourdhui(), nombre: 1, adultes: 1, enfants: 0, chambre_id: initial.chambre_id ? String(initial.chambre_id) : "",
+    client: null, type_sejour: "nuit", arrivee: initial.arrivee || aujourdhui(), nombre: initial.nombre || 1, adultes: 1, enfants: 0, chambre_id: initial.chambre_id ? String(initial.chambre_id) : "",
     source: "reception", statut: "confirmee", demandes: "", acompte: "", mode: "especes", typeChambre: "",
   });
   const [chambres, setChambres] = useState([]);

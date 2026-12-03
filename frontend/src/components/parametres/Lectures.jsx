@@ -40,7 +40,7 @@ export function Audit() {
 }
 
 // Nouveautés : une carte par lot ; le bouton ouvre la rubrique où se règle la nouveauté
-const RUBRIQUES = { "Établissement": "etablissement", "Identités visibles": "identites", "Mini-bar": "minibar", "Commodités": "commodites", "Paiement en ligne": "paiement" };
+const RUBRIQUES = { "Établissement": "etablissement", "Identités visibles": "identites", "Mini-bar": "minibar", "Commodités": "commodites", "Paiement en ligne": "paiement", "Facturation et impression": "facturation" };
 export function Nouveautes({ onOuvrir }) {
   const [d, setD] = useState(null);
   useEffect(() => { get("/parametres/nouveautes").then(setD).catch(erreur); }, []);
