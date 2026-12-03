@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api", tags=["parametres"])
 
 # Réglages modifiables et leur type attendu
 CHAMPS_TEXTE = ["hotel_nom", "hotel_slogan", "hotel_adresse", "hotel_telephone", "hotel_email", "hotel_description",
-                "devise", "heure_arrivee", "heure_depart", "hotel_ifu", "hotel_rccm", "facture_pied", "tv_modele_wa", "tv_modele_langue"]
+                "devise", "heure_arrivee", "heure_depart", "hotel_ifu", "hotel_rccm", "hotel_categorie", "facture_pied", "tv_modele_wa", "tv_modele_langue"]
 CHAMPS_ENTIERS = {"tva_taux": (0, 40), "acompte_pourcentage": (0, 100), "delai_option_heures": (1, 720)}
 MODES_EN_LIGNE = {"orange_money", "moov_money", "wave", "carte"}
 

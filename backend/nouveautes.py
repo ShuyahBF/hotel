@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 7,
+        "titre": "WhatsApp via Liluvine, fiche de police, enquêtes de satisfaction et menu du jour",
+        "description": "WhatsApp passe par la transmission universelle Liluvine de SAWALI (messages signés, réponses et accusés reçus en retour ; ligne privée Meta configurable plus tard). Fiche de police officielle préremplie avec scan ou photo de la CNIB (stockage privé, réservé aux rôles autorisés). Pendant ou en fin de séjour, le client reçoit un lien pour noter l'hôtel, le personnel et les services ; alerte au responsable en cas d'avis négatif. Menu du jour publié sur une page publique /menu et diffusable aux clients en séjour.",
+        "date": "03/12/2026",
+        "rubrique": "Clients et Qualité",
+    },
+    {
         "lot": 6,
         "titre": "Modes de fonctionnement, automations WhatsApp et compte sur le téléviseur",
         "description": "Le super-administrateur choisit le mode de l'hôtel : Basic, PRO (WhatsApp, PawaPay, automations, TV) ou Business (PRO + comptes sociétés, puis véhicules, navette, change). Automations : notifications WhatsApp au responsable sur les événements (réservation, arrivée, départ, paiement, plafond…). À l'arrivée, le client reçoit un code sur WhatsApp : numéro de chambre + code ouvrent son compte (dû, payé, extras) sur le téléviseur, page /tv.",

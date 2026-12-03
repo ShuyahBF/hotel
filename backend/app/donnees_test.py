@@ -661,6 +661,7 @@ def supprimer() -> dict:
     db.maj_plusieurs("services", {"facture_id": {"$in": fac_test}}, {"facture_id": None})
     db.supprimer("services", {"$or": [{"is_test": True}, {"reservation_id": {"$in": resa_test}}]})
     db.supprimer("factures", {"$or": [{"is_test": True}, {"reservation_id": {"$in": resa_test}}]})
+    db.col("pieces_identite").delete_many({"$or": [{"is_test": True}, {"reservation_id": {"$in": resa_test}}]})  # scans de pièces d'identité des séjours de test
     db.supprimer("reservations", {"is_test": True})
     # Personnel : pointages et plannings d'abord, puis références dans les données réelles remises à vide
     users_test = ids("utilisateurs")

@@ -1,7 +1,7 @@
 // Détail d'une réservation (Modal apercu) : récapitulatif, montants, prestations, factures, paiements et actions en pictogrammes.
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarCheck, ClipboardCheck, ClipboardSignature, CreditCard, FileText, LogIn, LogOut, Pencil, Printer, Receipt, Tv, UserX, XCircle } from "lucide-react";
+import { CalendarCheck, ClipboardCheck, ClipboardSignature, CreditCard, FileText, LogIn, LogOut, Pencil, Printer, Receipt, Star, Tv, UserX, XCircle } from "lucide-react";
 import Modal from "../Modal";
 import { BoutonIcone } from "../Boutons";
 import Etat from "../Etat";
@@ -51,6 +51,8 @@ export default function DetailReservation({ id, onFermer, onChange }) {
     } catch { /* déjà signalé */ }
   };
   // Nouveau code TV : annule l'ancien code, l'envoie par WhatsApp (ou le montre à la réception si l'envoi échoue)
+  // Envoie au client le lien de l'enquête de satisfaction (WhatsApp via Liluvine), avec toast en cours puis résultat
+  const envoyerEnquete = () => avecAvis("Envoi de l'enquête en cours…", () => post(`/reservations/${id}/enquete`), (x) => (x.envoye ? "Enquête envoyée par WhatsApp." : `Lien créé (non envoyé) : ${x.lien}`)).catch(() => {});
   const nouveauCodeTv = () => avecAvis("Génération du code TV en cours…", () => post(`/reservations/${id}/code-tv`), (x) => (x.envoye ? "Code TV envoyé par WhatsApp." : "Code TV généré."))
     .then((tv) => setCodeTv(tv)).catch(() => {});
   const confirmerAnnulation = () => avecAvis("Annulation en cours…", () => post(`/reservations/${id}/annuler`, { motif }), "Réservation annulée.").then(() => { setAnnuler(false); rafraichir(); }).catch(() => {});
@@ -69,6 +71,7 @@ export default function DetailReservation({ id, onFermer, onChange }) {
       {st === "arrivee" && <BoutonIcone icone={LogOut} couleur="orange" titre="Enregistrer le départ" onClick={() => flux.depart(r)} />}
       {["en_attente", "confirmee"].includes(st) && r.date_arrivee <= aujourdhui() && <BoutonIcone icone={UserX} couleur="orange" titre="Client absent (no-show)" onClick={() => action("no-show", "Marquage en cours…", "Client marqué absent.")} />}
       {["en_attente", "confirmee"].includes(st) && <BoutonIcone icone={XCircle} couleur="rouge" titre="Annuler la réservation" onClick={() => setAnnuler(true)} />}
+      {(st === "arrivee" || st === "depart") && ecriture && <BoutonIcone icone={Star} couleur="bleu" titre="Envoyer l'enquête de satisfaction" onClick={envoyerEnquete} />}
       {st === "arrivee" && ecriture && <BoutonIcone icone={Tv} couleur="bleu" titre="Nouveau code TV" onClick={nouveauCodeTv} />}
       {user?.voit_identites && <BoutonIcone icone={ClipboardSignature} couleur="violet" titre="Fiche d'enregistrement" onClick={() => setGrc(true)} />}
       <BoutonIcone icone={FileText} couleur="violet" titre="Créer un proforma" onClick={() => facturer("proforma")} />

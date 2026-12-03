@@ -10,6 +10,7 @@ DEFAUTS = {
     "hotel_description": "Chambres confortables et appartements meublés ou non, à la nuit, à la semaine ou au mois, au cœur de la ville.",
     "devise": "FCFA",
     "tva_taux": 18,
+    "hotel_categorie": "",  # catégorie / classement affiché sur la fiche de police (ex. « 3 étoiles »)
     "hotel_ifu": "",
     "hotel_rccm": "",
     "facture_pied": "Merci de votre confiance. Les taxes indiquées sont comprises dans le montant net à payer.",

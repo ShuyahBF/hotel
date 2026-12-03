@@ -42,7 +42,7 @@ def preparer_acces(r: dict, client: dict, chambre: dict) -> dict:
         return res
     try:
         modele = reglages.lire("tv_modele_wa")
-        if modele:  # message initié par l'hôtel hors fenêtre de 24 h : modèle Meta approuvé (variables : chambre, code, adresse)
+        if modele and not whatsapp.via_liluvine():  # message initié par l'hôtel hors fenêtre de 24 h : modèle Meta approuvé (variables : chambre, code, adresse)
             whatsapp.envoyer_modele(tel, modele, reglages.lire("tv_modele_langue") or "fr", [chambre["numero"], code, _adresse()])
         else:
             whatsapp.envoyer_texte(tel, f"Bienvenue à {reglages.lire('hotel_nom')} ! Pour suivre votre compte (dû, payé, extras) sur le téléviseur de votre chambre {chambre['numero']} : "

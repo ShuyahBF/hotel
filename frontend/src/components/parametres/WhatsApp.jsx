@@ -89,6 +89,28 @@ export default function WhatsApp() {
             <button type="button" onClick={() => copier(etat.adresse_webhook, "Adresse du webhook")} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-brand ring-1 ring-brand"><Copy className="h-4 w-4" />Copier</button></div>
         </Section>
       )}
+      {etat.fournisseur === "liluvine" && (
+        <Section titre="Transmission universelle Liluvine (SAWALI)" icone={MessageCircle} couleur="violet">
+          <p className="mb-2 text-sm text-slate-700">Les messages passent par Liluvine : SAWALI gère la fenêtre de 24 h, les modèles, les quotas et les désinscriptions. Le numéro Meta de l'hôtel sera ajouté plus tard dans SAWALI comme ligne privée.</p>
+          {etat.liluvine && (
+            <ul className="mb-3 grid gap-2 sm:grid-cols-3">
+              <LigneEtat ok={etat.liluvine.url_definie} libelle="LILUVINE_URL définie" />
+              <LigneEtat ok={!!etat.liluvine.emetteur} libelle="LILUVINE_EMETTEUR défini" detail={etat.liluvine.emetteur || undefined} />
+              <LigneEtat ok={etat.liluvine.cle_definie} libelle="LILUVINE_CLE définie" detail="La clé n'est jamais affichée" />
+            </ul>
+          )}
+          {etat.adresse_retour_liluvine && (
+            <div className="mb-3"><p className="mb-1 text-xs font-semibold text-slate-700">URL de retour (à saisir dans SAWALI)</p>
+              <div className="flex flex-wrap items-center gap-2"><code className="min-w-0 flex-1 break-all rounded-lg bg-white px-2 py-1.5 text-xs ring-1 ring-slate-200" data-testid="adresse-retour-liluvine">{etat.adresse_retour_liluvine}</code>
+                <button type="button" onClick={() => copier(etat.adresse_retour_liluvine, "URL de retour")} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-brand ring-1 ring-brand"><Copy className="h-4 w-4" />Copier</button></div></div>
+          )}
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+            <li>Dans SAWALI, créez un émetteur pour l'hôtel et collez l'URL de retour ci-dessus dans « url_retour ».</li>
+            <li>SAWALI vous donne un code d'émetteur et une clé secrète.</li>
+            <li>Dans Render, sur le service de l'hôtel, ajoutez LILUVINE_URL (adresse de SAWALI), LILUVINE_EMETTEUR (le code) et LILUVINE_CLE (la clé), puis redéployez.</li>
+          </ol>
+        </Section>
+      )}
       <Section titre="Modèles approuvés par Meta" icone={LayoutTemplate} couleur="violet">
         {modeles.length === 0 ? <p className="text-sm text-slate-600">Aucun modèle approuvé disponible (WhatsApp non configuré ou modèles en attente d'approbation).</p>
           : <DataTable colonnes={COLONNES} lignes={modeles.map((m) => ({ ...m, id: `${m.nom}|${m.langue}` }))} />}

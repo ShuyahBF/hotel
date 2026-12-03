@@ -11,6 +11,7 @@ from ..security import exiger, voit_identites
 from ..serial import iso, s_factures, s_paiements, s_reservation, s_reservations, s_services
 from .auth import audit
 from .. import tv
+from . import enquetes
 from .factures import facturer_sejour_entreprise
 from .services import creer_service
 
@@ -351,6 +352,7 @@ def depart(rid: int, forcer: bool = False, u: dict = Depends(exiger("reservation
         audit(u["id"], "facture_entreprise", f["numero"])
     res = s_reservation(r, u)
     automations.declencher("depart", **{**_ctx(r), "solde": res["solde"]})
+    enquetes.creer_et_envoyer(r, "fin")  # lien d'enquête de satisfaction envoyé au client (WhatsApp si actif)
     res["services_crees"] = s_services(creees, u)
     return res
 
