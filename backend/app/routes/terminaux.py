@@ -13,7 +13,8 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from .. import db, reglages, security
-from ..security import exiger
+from ..anonymisation import nom_client
+from ..security import PERMS, exiger, utilisateur_courant
 from .auth import audit
 from .paiements import MODES_LIBELLES
 
@@ -265,3 +266,19 @@ async def middleware(request: Request, call_next):
         if not t or t["statut"] != "actif":
             return JSONResponse({"detail": "Terminal désactivé ou inconnu."}, status_code=403)
     return await call_next(request)
+
+
+# ------------------------------------------------------------------ séjours en cours (imputation sur la chambre, lot 25)
+@router.get("/sejours-en-cours")
+def sejours_en_cours(u: dict = Depends(utilisateur_courant)):
+    """Clients actuellement en séjour (statut « arrivée ») : de quoi choisir la chambre à laquelle imputer une commande ou un linge.
+    Réservé aux rôles de la restauration, du pressing ou de la caisse ; le nom suit les règles d'anonymisation du rôle ; aucun montant."""
+    if not any(u["role"] in PERMS[m]["lecture"] for m in ("restauration", "blanchisserie", "paiements")):
+        raise HTTPException(403, "Votre rôle n'a pas accès à cette fonction.")
+    resas = db.liste("reservations", {"statut": "arrivee"}, [("date_depart", db.ASC)], 500)
+    ch = db.par_ids("chambres", {r["chambre_id"] for r in resas})
+    cl = db.par_ids("clients", {r["client_id"] for r in resas})
+    res = [{"id": r["id"], "chambre": ch[r["chambre_id"]]["numero"], "client": nom_client(cl.get(r["client_id"]), u), "depart": r["date_depart"]}
+           for r in resas if r["chambre_id"] in ch]
+    res.sort(key=lambda x: (len(str(x["chambre"])), str(x["chambre"])))
+    return res

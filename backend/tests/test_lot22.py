@@ -42,3 +42,9 @@ def test_pin_reglages(client, super_h):
     assert r["pin_defini"]
     r = client.put(f"/api/terminaux/{t['id']}", headers=super_h, json={"nom": "Caisse PIN", "config": {**r["config"], "pin_supprimer": True}}).json()
     assert r["pin_defini"] is False
+
+
+def test_sejours_en_cours(client, super_h):
+    r = client.get("/api/sejours-en-cours", headers=super_h)
+    assert r.status_code == 200 and isinstance(r.json(), list)
+    assert client.get("/api/sejours-en-cours").status_code in (401, 403)
