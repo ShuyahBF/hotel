@@ -6,9 +6,9 @@ et, sur les pages d'administration, « Version X · Lot N · commit · déployé
 """
 
 # Numéro de lot (incrémenté à chaque déploiement)
-LOT = 16
+LOT = 17
 # Libellé court du lot
-LOT_LIBELLE = "Encaissement hors connexion : heure réelle conservée"
+LOT_LIBELLE = "Terminaux de caisse : code d'activation et configuration à distance"
 # Version = compteur de déploiements « 1.N »
 VERSION = f"1.{LOT}"
 # Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)

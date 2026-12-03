@@ -247,6 +247,7 @@ INDEX = {
     "reveils": [("jour", False), ("statut", False), ("reservation_id", False)],
     "messages_clients": [("remis", False), ("reservation_id", False)],
     "regles_saison": [("actif", False), ("priorite", False)],
+    "terminaux": [("jeton_hash", False), ("code_hash", False)],
     "enquetes": [("jeton", True), ("reservation_id", False)],
     "menus": [("date", True)],
     "entreprises": [("code", True), ("nom", False), ("is_test", False)],

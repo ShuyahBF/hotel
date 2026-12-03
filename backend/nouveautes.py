@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 17,
+        "titre": "Terminaux de caisse",
+        "description": "Écran « Terminaux » : on enregistre chaque terminal POS Android, le site affiche une seule fois un code d'activation (valable 48 h, usage unique) à saisir sur le terminal. On règle ensuite à distance la largeur du ticket, le pied de ticket et les modes de paiement proposés ; on suit la version installée, la dernière connexion et les encaissements en attente ; on désactive un terminal perdu : il est refusé sur toutes les routes.",
+        "date": "03/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 16,
         "titre": "Encaissement hors connexion",
         "description": "Un encaissement fait sur le terminal Android sans Internet garde son heure RÉELLE quand il est envoyé au retour du réseau (la caisse du jour reste juste) et porte la mention « hors ligne ». Refus du serveur (solde déjà réglé, date invalide) : le paiement n'est jamais perdu en silence, le terminal le montre au caissier.",
