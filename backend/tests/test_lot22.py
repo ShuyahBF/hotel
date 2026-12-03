@@ -29,3 +29,16 @@ def test_apparence_ecran(client, super_h):
     assert r.json()["config"]["ecran_fond"] == "#101010"
     cfg["ecran_fond"] = "rouge"
     assert client.put(f"/api/terminaux/{t['id']}", headers=super_h, json={"nom": "Caisse L22", "config": cfg}).status_code == 422
+
+
+def test_pin_reglages(client, super_h):
+    t = client.post("/api/terminaux", headers=super_h, json={"nom": "Caisse PIN"}).json()
+    assert t["pin_defini"] is False
+    assert client.put(f"/api/terminaux/{t['id']}", headers=super_h, json={"nom": "Caisse PIN", "config": {**t["config"], "pin_reglages": "12"}}).status_code == 422
+    r = client.put(f"/api/terminaux/{t['id']}", headers=super_h, json={"nom": "Caisse PIN", "config": {**t["config"], "pin_reglages": "4821"}}).json()
+    assert r["pin_defini"] and "pin_hash" not in r["config"] and "4821" not in str(r)
+    # une modification sans PIN le conserve ; « supprimer » le retire
+    r = client.put(f"/api/terminaux/{t['id']}", headers=super_h, json={"nom": "Caisse PIN", "config": r["config"]}).json()
+    assert r["pin_defini"]
+    r = client.put(f"/api/terminaux/{t['id']}", headers=super_h, json={"nom": "Caisse PIN", "config": {**r["config"], "pin_supprimer": True}}).json()
+    assert r["pin_defini"] is False

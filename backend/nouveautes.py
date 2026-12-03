@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 23,
+        "titre": "Verrou PIN des Réglages du terminal",
+        "description": "Un code PIN (4 à 8 chiffres, gardé haché) protège l'accès aux Réglages du terminal depuis la page de connexion et la liste des factures. Il se définit, se change ou se supprime à distance dans Terminaux.",
+        "date": "03/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 22,
         "titre": "Pointage par carte NFC et apparence du 2e écran",
         "description": "Les cartes NFC peuvent être associées au personnel : un passage sur le terminal pointe l'arrivée, le suivant le départ. Le super-administrateur règle les couleurs et la taille du montant du 2e écran dans Terminaux.",

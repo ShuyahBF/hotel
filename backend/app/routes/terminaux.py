@@ -52,6 +52,9 @@ class ConfigIn(BaseModel):
     ecran_titre: str = Field("#7DD3FC", pattern=r"^#[0-9A-Fa-f]{6}$")
     ecran_texte: str = Field("#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
     ecran_taille_montant: int = Field(58, ge=30, le=80)     # taille du grand montant (px)
+    # Verrou des Réglages du terminal : nouveau PIN (4 à 8 chiffres) ; vide = inchangé ; « supprimer » = plus de verrou
+    pin_reglages: str = Field("", pattern=r"^(\d{4,8})?$")
+    pin_supprimer: bool = False
 
 
 class TerminalIn(BaseModel):
@@ -59,17 +62,29 @@ class TerminalIn(BaseModel):
     config: ConfigIn = ConfigIn()
 
 
-def _verifier_config(c: ConfigIn) -> dict:
+def hacher_pin(pin: str, sel: str) -> str:
+    return hashlib.sha256(f"{sel}:{pin}".encode()).hexdigest()
+
+
+def _verifier_config(c: ConfigIn, ancien: dict | None = None) -> dict:
     inconnus = [m for m in c.modes if m not in MODES_LIBELLES]
     if inconnus:
         raise HTTPException(400, f"Mode de paiement inconnu : {inconnus[0]}.")
-    return c.model_dump()
+    d = c.model_dump()
+    pin = d.pop("pin_reglages"); supprimer = d.pop("pin_supprimer")
+    if pin:                                              # nouveau PIN : seul son hachage (avec sel) est gardé
+        sel = secrets.token_hex(8)
+        d["pin_sel"], d["pin_hash"] = sel, hacher_pin(pin, sel)
+    elif not supprimer and ancien and ancien.get("pin_hash"):
+        d["pin_sel"], d["pin_hash"] = ancien["pin_sel"], ancien["pin_hash"]
+    return d
 
 
 def _vue(t: dict) -> dict:
     """Terminal sans secret (ni jeton ni code)."""
     vu = t.get("derniere_connexion")
-    return {"id": t["id"], "nom": t["nom"], "statut": t["statut"], "config": t["config"], "version_app": t.get("version_app", ""),
+    return {"id": t["id"], "nom": t["nom"], "statut": t["statut"], "config": {k: v for k, v in t["config"].items() if k not in ("pin_hash", "pin_sel")},
+            "pin_defini": bool(t["config"].get("pin_hash")), "version_app": t.get("version_app", ""),
             "derniere_connexion": vu, "en_ligne": bool(vu and datetime.utcnow() - vu < EN_LIGNE_SI),
             "en_attente_envoi": t.get("en_attente_envoi", 0), "refuses": t.get("refuses", 0),
             "code_expire_le": t.get("code_expire_le") if t["statut"] == "en_attente" else None,
@@ -109,7 +124,7 @@ def _terminal(tid: int) -> dict:
 @router.put("/terminaux/{tid}")
 def modifier(tid: int, corps: TerminalIn, u: dict = Depends(exiger("terminaux", True))):
     t = _terminal(tid)
-    cfg = _verifier_config(corps.config)
+    cfg = _verifier_config(corps.config, t["config"])
     if u["role"] != "super_admin":                      # l'apparence de l'écran client n'est modifiable que par le super-administrateur
         for k in ("ecran_fond", "ecran_titre", "ecran_texte", "ecran_taille_montant"):
             if k in t["config"]:

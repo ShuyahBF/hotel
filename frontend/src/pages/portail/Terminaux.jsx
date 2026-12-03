@@ -5,6 +5,7 @@ import { get, post, put, del, telecharger } from "../../lib/api";
 import { avecAvis, erreur, succes } from "../../lib/avis";
 import { useAuth } from "../../lib/auth";
 import { dateHeureFr } from "../../lib/format";
+import ChampMotDePasse from "../../components/ChampMotDePasse";
 import PageEntete from "../../components/PageEntete";
 import Modal from "../../components/Modal";
 import DataTable from "../../components/DataTable";
@@ -12,7 +13,7 @@ import { Champ, Entree, Grille, Liste } from "../../components/Champs";
 import { BoutonActualiser, BoutonIcone, BoutonPrincipal } from "../../components/Boutons";
 
 // Formulaire vide d'un terminal
-const VIDE = { nom: "", config: { largeur: 32, modes: [], pied_ticket: "Merci de votre confiance", lecture_sms: false, expediteurs_sms: ["OrangeMoney", "Orange Money", "MoovMoney", "Moov Money", "Wave"], ecran_client: true, message_accueil: "Bienvenue", message_merci: "Merci de votre visite", ecran_fond: "#000000", ecran_titre: "#7DD3FC", ecran_texte: "#FFFFFF", ecran_taille_montant: 58 } };
+const VIDE = { nom: "", config: { largeur: 32, modes: [], pied_ticket: "Merci de votre confiance", lecture_sms: false, expediteurs_sms: ["OrangeMoney", "Orange Money", "MoovMoney", "Moov Money", "Wave"], ecran_client: true, message_accueil: "Bienvenue", message_merci: "Merci de votre visite", ecran_fond: "#000000", ecran_titre: "#7DD3FC", ecran_texte: "#FFFFFF", ecran_taille_montant: 58, pin_reglages: "", pin_supprimer: false } };
 const LARGEURS = [{ valeur: 32, libelle: "32 caractères — papier 58 mm" }, { valeur: 42, libelle: "42 caractères" }, { valeur: 48, libelle: "48 caractères — papier 80 mm" }];
 
 // Pastille d'état : couleur + libellé
@@ -53,7 +54,7 @@ export default function Terminaux() {
 
   const ouvrir = (t) => {
     setIdEdit(t?.id || null);
-    setForm(t ? { nom: t.nom, config: { ...VIDE.config, ...t.config } } : { nom: VIDE.nom, config: { ...VIDE.config } });
+    setForm(t ? { nom: t.nom, pinDefini: !!t.pin_defini, config: { ...VIDE.config, ...t.config, pin_reglages: "", pin_supprimer: false } } : { nom: VIDE.nom, config: { ...VIDE.config } });
   };
   const majConfig = (k, v) => setForm((f) => ({ ...f, config: { ...f.config, [k]: v } }));
 
@@ -159,6 +160,14 @@ export default function Terminaux() {
               <Champ label="Message d'accueil (écran client)" aide="Affiché sur le 2e écran quand aucune facture n'est en cours"><Entree maxLength={80} value={form.config.message_accueil} onChange={(e) => majConfig("message_accueil", e.target.value)} /></Champ>
               <Champ label="Message de remerciement (écran client)"><Entree maxLength={80} value={form.config.message_merci} onChange={(e) => majConfig("message_merci", e.target.value)} /></Champ>
             </Grille>
+            <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+              <div className="text-sm font-semibold flex items-center gap-2"><KeyRound className="h-4 w-4" />Verrou des Réglages du terminal</div>
+              <Champ label={form.pinDefini ? "Nouveau code PIN (laisser vide pour le conserver)" : "Code PIN (4 à 8 chiffres)"} aide="Demandé avant d'ouvrir les Réglages, depuis la page de connexion et depuis la liste des factures. Pris en compte à la prochaine connexion du terminal.">
+                <ChampMotDePasse inputMode="numeric" maxLength={8} autoComplete="new-password" placeholder="Ex. 4821" value={form.config.pin_reglages}
+                  onChange={(e) => majConfig("pin_reglages", e.target.value.replace(/\D/g, ""))} />
+              </Champ>
+              {form.pinDefini && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.config.pin_supprimer} onChange={(e) => majConfig("pin_supprimer", e.target.checked)} />Supprimer le verrou (Réglages libres)</label>}
+            </div>
             {superAdmin && (
               <div className="rounded-xl border border-slate-200 p-3 space-y-3">
                 <div className="text-sm font-semibold">Apparence du 2e écran (super-administrateur)</div>
