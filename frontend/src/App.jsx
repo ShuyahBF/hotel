@@ -23,6 +23,8 @@ const Paiements = lazy(() => import("./pages/portail/Paiements"));
 const Services = lazy(() => import("./pages/portail/Services"));
 const Personnel = lazy(() => import("./pages/portail/Personnel"));
 const Messagerie = lazy(() => import("./pages/portail/Messagerie"));
+const Entreprises = lazy(() => import("./pages/portail/Entreprises"));
+const Rapports = lazy(() => import("./pages/portail/Rapports"));
 const Parametres = lazy(() => import("./pages/portail/Parametres"));
 const MonCompte = lazy(() => import("./pages/portail/MonCompte"));
 
@@ -58,6 +60,8 @@ export default function App() {
           <Route path="chambres" element={<Page module="chambres" element={<Chambres />} />} />
           <Route path="clients" element={<Page module="clients" element={<Clients />} />} />
           <Route path="factures" element={<Page module="factures" element={<Factures />} />} />
+          <Route path="entreprises" element={<Page module="entreprises" element={<Entreprises />} />} />
+          <Route path="rapports" element={<Page module="rapports" element={<Rapports />} />} />
           <Route path="paiements" element={<Page module="paiements" element={<Paiements />} />} />
           <Route path="services" element={<Page module="services" element={<Services />} />} />
           <Route path="personnel" element={<Page module="personnel" element={<Personnel />} />} />

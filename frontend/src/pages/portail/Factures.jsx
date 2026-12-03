@@ -91,6 +91,7 @@ export default function Factures() {
     { cle: "numero", titre: "Numéro", classe: "font-mono text-sky-700" },
     { cle: "date_emission", titre: "Date", type: "date", rendu: (f) => dateFr(f.date_emission) },
     { cle: "client", titre: "Client" },
+    { cle: "entreprise", titre: "Entreprise" },
     { cle: "type", titre: "Type", valeur: (f) => (f.type === "proforma" ? "Proforma" : "Facture") },
     { cle: "statut", titre: "Statut", valeur: (f) => STATUT_FACTURE[f.statut]?.libelle, rendu: (f) => <Etat table={STATUT_FACTURE} valeur={f.statut} /> },
     { cle: "total_ttc", titre: "Net à payer", type: "montant", total: true, rendu: (f) => fcfa(f.total_ttc) },

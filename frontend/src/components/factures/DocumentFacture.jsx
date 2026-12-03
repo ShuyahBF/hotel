@@ -38,7 +38,9 @@ function Feuille({ f, format }) {
       </div>
       <div className={`rounded-lg bg-slate-50 ${a5 ? "my-2 p-2" : "my-4 p-3"}`}>
         <p className="text-[10px] font-semibold uppercase text-slate-500">Facturé à</p>
-        <p className="font-semibold">{f.client} <span className="font-normal text-slate-500">({f.client_code})</span></p>
+        {/* Facture d'entreprise : l'entreprise est facturée, le client du séjour est indiqué dessous */}
+        {f.entreprise && <p className="font-semibold">{f.entreprise}</p>}
+        <p className={f.entreprise ? "text-slate-600" : "font-semibold"}>{f.entreprise ? "Client hébergé : " : ""}{f.client} <span className="font-normal text-slate-500">({f.client_code})</span></p>
         {f.client_detail?.entreprise && <p>{f.client_detail.entreprise}</p>}
         {f.client_detail?.adresse && <p>{f.client_detail.adresse}</p>}
         {(f.client_detail?.telephone || f.client_detail?.email) && <p>{[f.client_detail.telephone, f.client_detail.email].filter(Boolean).join(" · ")}</p>}
@@ -90,7 +92,8 @@ function Ticket({ f, format }) {
       {sep}
       <p className="text-center font-bold uppercase">{proforma ? "Proforma" : "Facture"} {f.numero}</p>
       <p className="text-center">{dateFr(f.date_emission)}</p>
-      <p>Client : {f.client}</p>
+      {f.entreprise && <p>Facturé à : {f.entreprise}</p>}
+      <p>{f.entreprise ? "Client hébergé" : "Client"} : {f.client}</p>
       {sep}
       {(f.lignes || []).map((l, i) => (
         <div key={i} className="mb-1"><p className="break-words">{l.libelle}</p><L g={`${l.quantite} × ${nombre(l.pu)}`} d={nombre(l.quantite * l.pu)} /></div>
