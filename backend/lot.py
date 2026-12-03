@@ -6,10 +6,10 @@ et, sur les pages d'administration, « Version X · Lot N · commit · déployé
 """
 
 # Numéro de lot (incrémenté à chaque déploiement)
-LOT = 23
+LOT = 24
 # Libellé court du lot
-LOT_LIBELLE = "Verrou PIN des Réglages du terminal"
+LOT_LIBELLE = "Fin des pages blanches après un déploiement"
 # Version = compteur de déploiements « 1.N »
 VERSION = f"1.{LOT}"
 # Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)
-DEPLOYE_LE = "03/12/2026 22:00"
+DEPLOYE_LE = "03/12/2026 23:00"
