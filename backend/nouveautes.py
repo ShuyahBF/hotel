@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 13,
+        "titre": "Téléphone et communications",
+        "description": "Annuaire des postes (chambres et services) ; relevé des appels des chambres, saisis ou importés depuis le standard (sans doublon), classés interne / local / mobile / national / international, tarifés à la minute avec franchise et imputés sur le séjour (ligne « Téléphone » de la facture) ; le numéro composé n'est jamais gardé en entier. Réveils programmés avec liste « à passer ». Messages laissés pour un client en séjour, transmis par WhatsApp. Tarifs réservés à la direction.",
+        "date": "03/12/2026",
+        "rubrique": "Téléphone Et Communications",
+    },
+    {
         "lot": 12,
         "titre": "Salles de conférence selon superficies et commodités",
         "description": "Chaque salle a sa superficie, ses commodités incluses (vidéoprojecteur, sono, visioconférence, climatisation…), ses options payantes et ses tarifs (heure, demi-journée, journée). La capacité par disposition (théâtre, classe, U, banquet, cocktail) se déduit de la superficie et peut être corrigée. La recherche classe les salles libres selon les participants, la disposition et les commodités demandées, et explique pourquoi une salle est écartée. Réservations en option puis confirmées, sans chevauchement, planning par semaine, proforma et facture (location, options, restauration) à l'entreprise ou au client.",

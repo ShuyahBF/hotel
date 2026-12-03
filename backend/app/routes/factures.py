@@ -75,6 +75,13 @@ def lignes_reservation(r: dict, inclure_services: bool) -> tuple[list[dict], lis
         # Lot 11 : linge du pressing remis au client de l'hôtel, imputé sur la chambre et non encore facturé
         for tk in db.liste("tickets_pressing", {"reservation_id": r["id"], "statut": "remis", "mode_paiement": "chambre", "facture_id": None}):
             lignes.append({"libelle": f"Blanchisserie / pressing ticket {tk['numero']} ({sum(l['quantite'] for l in tk['lignes'])} pièce(s))", "quantite": 1, "pu": tk["total"], "ticket_id": tk["id"]})
+        # Lot 13 : appels téléphoniques de la chambre, regroupés par catégorie, non encore facturés
+        appels: dict = {}
+        for ap in db.liste("appels", {"reservation_id": r["id"], "montant": {"$gt": 0}, "facture_id": None}):
+            g = appels.setdefault(ap["categorie"], {"n": 0, "min": 0, "montant": 0, "ids": []})
+            g["n"] += 1; g["min"] += -(-ap["duree_s"] // 60); g["montant"] += ap["montant"]; g["ids"].append(ap["id"])
+        for cat, g in appels.items():
+            lignes.append({"libelle": f"Téléphone ({cat}) : {g['n']} appel(s), {g['min']} min", "quantite": 1, "pu": g["montant"], "appel_ids": g["ids"]})
     return lignes, services
 
 
@@ -192,6 +199,8 @@ def _creer(corps: FactureIn, u: dict, forcer_plafond: bool = False) -> dict:
             db.maj("locations", l["location_id"], {"facture_id": f["id"]})
         if l.get("navette_id"):
             db.maj("navettes", l["navette_id"], {"facture_id": f["id"]})
+        for aid in l.get("appel_ids") or []:
+            db.maj("appels", aid, {"facture_id": f["id"]})
         if l.get("ticket_id"):
             db.maj("tickets_pressing", l["ticket_id"], {"facture_id": f["id"]})
         if l.get("commande_id"):

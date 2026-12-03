@@ -33,6 +33,7 @@ const Change = lazy(() => import("./pages/portail/Change"));
 const Restauration = lazy(() => import("./pages/portail/Restauration"));
 const Pressing = lazy(() => import("./pages/portail/Pressing"));
 const Salles = lazy(() => import("./pages/portail/Salles"));
+const Telephonie = lazy(() => import("./pages/portail/Telephonie"));
 const Satisfaction = lazy(() => import("./pages/portail/Satisfaction"));
 const MenuDuJour = lazy(() => import("./pages/portail/MenuDuJour"));
 const TvCompte = lazy(() => import("./pages/public/TvCompte"));
@@ -83,6 +84,7 @@ export default function App() {
           <Route path="restauration" element={<Page module="restauration" element={<Restauration />} />} />
           <Route path="pressing" element={<Page module="blanchisserie" element={<Pressing />} />} />
           <Route path="salles" element={<Page module="conferences" element={<Salles />} />} />
+          <Route path="telephonie" element={<Page module="telephonie" element={<Telephonie />} />} />
           <Route path="satisfaction" element={<Page module="satisfaction" element={<Satisfaction />} />} />
           <Route path="menu-du-jour" element={<Page module="menu" element={<MenuDuJour />} />} />
           <Route path="rapports" element={<Page module="rapports" element={<Rapports />} />} />
