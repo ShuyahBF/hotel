@@ -1,111 +1,225 @@
-// Fiche d'enregistrement (GRC) : aperçu imprimable A4 / A5 (le ticket de caisse est remplacé par l'A5) + éditeur des accompagnants (10 au plus).
+// Fiche de police (modèle officiel) : préremplie depuis la fiche client et le séjour, complétée à l'arrivée,
+// avec scans / photos de la pièce d'identité (stockage privé) et impression A4 fidèle au modèle.
 // Contient des données personnelles : le serveur la réserve à la direction (403 sinon).
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ClipboardSignature, Plus, Printer, Save, Trash2 } from "lucide-react";
+import { Camera, CreditCard, Eye, FileText, Hotel, IdCard, MapPin, Paperclip, PenLine, Printer, Save, ShieldCheck, Trash2, User, Plane } from "lucide-react";
 import Modal from "../Modal";
 import Chargement from "../Chargement";
-import { Champ, Entree, Grille, Liste, Section } from "../Champs";
+import { Champ, Entree, Grille, Interrupteur, Liste, Section } from "../Champs";
 import { BoutonIcone, BoutonPrincipal } from "../Boutons";
-import { get, put } from "../../lib/api";
+import { api, del, envoyerFichier, get, put } from "../../lib/api";
 import { avecAvis } from "../../lib/avis";
-import { dateFr, dateHeureFr } from "../../lib/format";
-import { NATIONALITES, PIECES } from "../../lib/constantes";
+import { dateFr } from "../../lib/format";
+import { NATIONALITES } from "../../lib/constantes";
 
-const VIDE = { nom: "", prenom: "", date_naissance: "", nationalite: "", type_piece: "", numero_piece: "", lien: "" };
+// Listes fermées du modèle (mêmes valeurs que le serveur : routes/police.py)
+const SITUATIONS = [{ valeur: "celibataire", libelle: "Célibataire" }, { valeur: "marie", libelle: "Marié(e)" }, { valeur: "autre", libelle: "Autre" }];
+const PIECES = [{ valeur: "cnib", libelle: "CNIB" }, { valeur: "passeport", libelle: "Passeport" }, { valeur: "carte_consulaire", libelle: "Carte consulaire" }, { valeur: "autre", libelle: "Autre" }];
+const TRANSPORTS = [{ valeur: "avion", libelle: "Avion" }, { valeur: "vehicule", libelle: "Véhicule personnel" }, { valeur: "commun", libelle: "Transport en commun" }];
+const MOTIFS = [{ valeur: "tourisme", libelle: "Tourisme" }, { valeur: "affaires", libelle: "Affaires" }, { valeur: "mission", libelle: "Mission" }, { valeur: "conference", libelle: "Conférence / séminaire" },
+  { valeur: "famille", libelle: "Famille / privé" }, { valeur: "transit", libelle: "Transit" }, { valeur: "autre", libelle: "Autre" }];
+const REGLEMENTS = [{ valeur: "especes", libelle: "Espèces" }, { valeur: "mobile_money", libelle: "Mobile money" }, { valeur: "carte", libelle: "Carte bancaire" }, { valeur: "virement", libelle: "Virement" }];
 
-// Une ligne « libellé : valeur » de la fiche
-const L = ({ l, v }) => <p className="py-0.5"><span className="text-slate-500">{l} : </span><b>{v || "—"}</b></p>;
+// Libellé d'une valeur de liste fermée (pour l'impression)
+const lib = (liste, v) => liste.find((o) => o.valeur === v)?.libelle || "";
+// Case cochée ou vide dans le document imprimé
+const Case = ({ coche, children }) => <span className="mr-3 inline-flex items-center gap-1"><span className="inline-block h-3 w-3 border border-slate-700 text-center text-[10px] leading-3">{coche ? "✕" : ""}</span>{children}</span>;
+// Ligne « libellé : valeur » du document (pointillés si vide, à compléter à la main)
+const L = ({ l, v }) => <p className="py-0.5"><span className="text-slate-600">{l} : </span><b>{v || "………………………"}</b></p>;
+// Intitulé de section numérotée du modèle
+const T = ({ children }) => <p className="mb-1 mt-2 border-b border-slate-700 font-bold uppercase">{children}</p>;
 
-// Document imprimable de la fiche (aperçu ET copie d'impression)
-function Document({ f, acc, a5 }) {
-  const c = f.client, r = f.reservation, h = f.hotel || {};
-  const legal = [h.hotel_ifu && `IFU : ${h.hotel_ifu}`, h.hotel_rccm && `RCCM : ${h.hotel_rccm}`].filter(Boolean).join(" · ");
+// Document imprimable A4 (aperçu ET copie d'impression), calqué sur le modèle officiel
+function Document({ d }) {
+  const f = d.fiche, h = d.hotel || {};
   return (
-    <div className={`bg-white text-slate-900 ${a5 ? "text-[11px]" : "text-[13px]"}`}>
-      <div className="flex items-start justify-between border-b-2 border-slate-800 pb-2">
-        <div><p className="text-lg font-bold">{h.hotel_nom}</p><p>{h.hotel_adresse}</p><p>{[h.hotel_telephone, h.hotel_email].filter(Boolean).join(" · ")}</p>{legal && <p className="text-slate-600">{legal}</p>}</div>
-        <div className="text-right"><p className="text-base font-bold uppercase">Fiche d'enregistrement</p><p>Réservation {r.code}</p></div>
+    <div className="bg-white text-[12px] text-slate-900">
+      {/* Établissement et numéros */}
+      <div className="border-b-2 border-slate-800 pb-2 text-center">
+        <p className="text-sm font-bold uppercase">Fiche de renseignements — Police</p>
+        <p className="text-base font-bold">{h.hotel_nom}{h.hotel_categorie ? ` · ${h.hotel_categorie}` : ""}</p>
+        <p>{[h.hotel_adresse, h.hotel_telephone].filter(Boolean).join(" · ")}</p>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-3">
-        <div className="rounded border border-slate-400 p-2">
-          <p className="mb-1 font-bold uppercase text-slate-700">Client</p>
-          <L l="Nom et prénom" v={`${(c.nom || "").toUpperCase()} ${c.prenom || ""}`.trim()} /><L l="Sexe" v={c.sexe} />
-          <L l="Né(e) le" v={c.date_naissance ? dateFr(c.date_naissance) : ""} /><L l="Lieu de naissance" v={c.lieu_naissance} />
-          <L l="Nationalité" v={c.nationalite} /><L l="Profession" v={c.profession} />
-          <L l="Pièce d'identité" v={[c.type_piece, c.numero_piece].filter(Boolean).join(" n° ")} />
-          <L l="Adresse" v={[c.adresse, c.ville, c.pays].filter(Boolean).join(", ")} />
-          <L l="Téléphone" v={c.telephone} /><L l="E-mail" v={c.email} /><L l="Immatriculation" v={c.immatriculation} />
-        </div>
-        <div className="rounded border border-slate-400 p-2">
-          <p className="mb-1 font-bold uppercase text-slate-700">Séjour</p>
-          <L l="Chambre" v={`${f.chambre.numero} · ${f.chambre.nom}`} /><L l="Arrivée" v={dateFr(r.date_arrivee)} /><L l="Départ" v={dateFr(r.date_depart)} />
-          <L l="Nuits" v={r.nuits} /><L l="Adultes / enfants" v={`${r.nb_adultes} / ${r.nb_enfants}`} /><L l="Motif du séjour" v={c.motif_sejour} />
-          {f.entreprise && <L l="Facturé à" v={`${f.entreprise.nom} (${f.entreprise.code})`} />}
-          <L l="Arrivée réelle" v={r.checkin_at ? dateHeureFr(r.checkin_at) : ""} />
-        </div>
+      <div className="mt-2 flex justify-between"><L l="N° d'enregistrement" v={d.numero_enregistrement} /><L l="N° de chambre" v={d.chambre} /></div>
+
+      <T>1. Identité</T>
+      <div className="grid grid-cols-2 gap-x-4">
+        <L l="Nom" v={f.nom} /><L l="Prénoms" v={f.prenoms} />
+        <L l="Né(e) le" v={f.date_naissance ? dateFr(f.date_naissance) : ""} /><L l="Lieu de naissance" v={f.lieu_naissance} />
+        <L l="Nationalité" v={f.nationalite} /><L l="Profession" v={f.profession} />
+        <L l="Père" v={f.pere} /><L l="Mère" v={f.mere} />
       </div>
-      <div className="mt-2 rounded border border-slate-400 p-2">
-        <p className="mb-1 font-bold uppercase text-slate-700">Accompagnants</p>
-        {acc.length === 0 ? <p className="text-slate-500">Aucun accompagnant déclaré.</p> : (
-          <table className="w-full border-collapse"><thead><tr>{["Nom et prénom", "Naissance", "Nationalité", "Pièce d'identité", "Lien"].map((t) => <th key={t} className="border border-slate-300 bg-slate-100 p-1 text-left">{t}</th>)}</tr></thead>
-            <tbody>{acc.map((a, i) => <tr key={i}><td className="border border-slate-300 p-1">{`${a.nom.toUpperCase()} ${a.prenom || ""}`.trim()}</td><td className="border border-slate-300 p-1">{a.date_naissance ? dateFr(a.date_naissance) : ""}</td><td className="border border-slate-300 p-1">{a.nationalite}</td><td className="border border-slate-300 p-1">{[a.type_piece, a.numero_piece].filter(Boolean).join(" ")}</td><td className="border border-slate-300 p-1">{a.lien}</td></tr>)}</tbody></table>
-        )}
+      <p className="py-0.5"><span className="text-slate-600">Situation matrimoniale : </span>{SITUATIONS.map((s) => <Case key={s.valeur} coche={f.situation_matrimoniale === s.valeur}>{s.libelle}</Case>)}</p>
+
+      <T>2. Pièce d'identité</T>
+      <p className="py-0.5"><span className="text-slate-600">Nature : </span>{PIECES.map((s) => <Case key={s.valeur} coche={f.nature_piece === s.valeur}>{s.valeur === "autre" && f.nature_piece_autre ? `Autre (${f.nature_piece_autre})` : s.libelle}</Case>)}</p>
+      <div className="grid grid-cols-2 gap-x-4">
+        <L l="N°" v={f.numero_piece} /><L l="Délivrée le" v={f.piece_delivree_le ? dateFr(f.piece_delivree_le) : ""} />
+        <L l="Délivrée à" v={f.piece_delivree_a} /><L l="Valable jusqu'au" v={f.piece_valable_jusqu ? dateFr(f.piece_valable_jusqu) : ""} />
       </div>
-      <div className="mt-6 grid grid-cols-2 gap-6">
-        <div><p className="font-semibold">Signature du client</p><div className="mt-1 h-16 border-b border-slate-500" /></div>
-        <div><p className="font-semibold">Agent d'accueil : {f.agent_accueil || "—"}</p><div className="mt-1 h-16 border-b border-slate-500" /></div>
+
+      <T>3. Coordonnées et résidence</T>
+      <div className="grid grid-cols-2 gap-x-4">
+        <L l="Domicile habituel" v={f.domicile} /><L l="Adresse" v={f.adresse} /><L l="Téléphone" v={f.telephone} /><L l="E-mail" v={f.email} />
       </div>
-      <p className="mt-3 text-[10px] text-slate-600">Les informations de cette fiche sont conservées par l'établissement et peuvent être communiquées aux autorités de police sur réquisition, conformément à la réglementation. Imprimée le {dateHeureFr(f.imprime_le)}.</p>
+
+      <T>4. Séjour</T>
+      <div className="grid grid-cols-2 gap-x-4">
+        <L l="Venant de" v={f.venant_de} /><L l="Allant à" v={f.allant_a} />
+        <L l="Date d'arrivée" v={f.date_arrivee ? dateFr(f.date_arrivee) : ""} /><L l="Heure" v={f.heure_arrivee} />
+        <L l="Date de départ prévue" v={f.date_depart ? dateFr(f.date_depart) : ""} /><L l="Adultes / enfants" v={`${f.nb_adultes} / ${f.nb_enfants}`} />
+      </div>
+      <p className="py-0.5"><span className="text-slate-600">Moyen de transport : </span>{TRANSPORTS.map((s) => <Case key={s.valeur} coche={f.transport === s.valeur}>{s.libelle}</Case>)}{f.immatriculation && <b>Immat. {f.immatriculation}</b>}</p>
+      <p className="py-0.5"><span className="text-slate-600">Motif : </span>{MOTIFS.map((s) => <Case key={s.valeur} coche={f.motif === s.valeur}>{s.valeur === "autre" && f.motif_autre ? `Autre (${f.motif_autre})` : s.libelle}</Case>)}</p>
+
+      <T>5. Règlement et engagement</T>
+      <p className="py-0.5"><span className="text-slate-600">Mode de règlement : </span>{REGLEMENTS.map((s) => <Case key={s.valeur} coche={f.mode_reglement === s.valeur}>{s.libelle}</Case>)}</p>
+      <L l="Organisme payeur" v={f.organisme_payeur} />
+      <p className="mt-1 text-[11px]">Je certifie l'exactitude des renseignements ci-dessus et m'engage à respecter le règlement intérieur de l'établissement et à régler mon séjour. Ces informations peuvent être communiquées aux autorités de police sur réquisition.</p>
+
+      {/* Signatures */}
+      <p className="mt-3">Fait à <b>{f.fait_a || "……………………"}</b>, le <b>{f.fait_le ? dateFr(f.fait_le) : "……………………"}</b></p>
+      <div className="mt-2 grid grid-cols-2 gap-8">
+        <div><p className="font-semibold">Signature du client</p><div className="mt-1 h-16 border-b border-slate-600" /></div>
+        <div><p className="font-semibold">Cachet et signature de l'établissement</p><div className="mt-1 h-16 border-b border-slate-600" /></div>
+      </div>
     </div>
   );
 }
 
 export default function FicheEnregistrement({ id, onFermer }) {
-  const [f, setF] = useState(null);
+  const [d, setD] = useState(null);          // réponse du serveur (hôtel, numéro, scans…)
+  const [fiche, setFiche] = useState(null);  // fiche en cours de saisie
   const [erreur, setErreur] = useState("");
-  const [acc, setAcc] = useState([]);
   const [modifie, setModifie] = useState(false);
+  const [majClient, setMajClient] = useState(false);
+  const fichierRef = useRef(null);
+  const photoRef = useRef(null);
 
-  // Charge la fiche (403 si le rôle ne voit pas les identités)
-  useEffect(() => { get(`/reservations/${id}/fiche-enregistrement`).then((x) => { setF(x); setAcc(x.accompagnants || []); }).catch((e) => setErreur(e.message)); }, [id]);
+  // Charge la fiche préremplie (403 si le rôle ne voit pas les identités)
+  const charger = () => get(`/reservations/${id}/fiche-police`).then((x) => { setD(x); setFiche(x.fiche); setModifie(false); }).catch((e) => setErreur(e.message));
+  useEffect(() => { charger(); /* eslint-disable-next-line */ }, [id]);
 
-  const maj = (i, k, v) => { setAcc((l) => l.map((a, j) => (j === i ? { ...a, [k]: v } : a))); setModifie(true); };
-  const enregistrer = () => avecAvis("Enregistrement des accompagnants en cours…",
-    () => put(`/reservations/${id}/accompagnants`, { accompagnants: acc.map((a) => ({ ...a, date_naissance: a.date_naissance || null })) }).then((r) => { setAcc(r.accompagnants); setModifie(false); }),
-    "Accompagnants enregistrés.").catch(() => {});
+  // Modifie un champ de la fiche
+  const maj = (k, v) => { setFiche((f) => ({ ...f, [k]: v })); setModifie(true); };
+  // Raccourcis de champs : texte, date, liste
+  const txt = (k, label, extra = {}) => <Champ label={label}><Entree value={fiche[k] ?? ""} onChange={(e) => maj(k, e.target.value)} {...extra} /></Champ>;
+  const dat = (k, label) => <Champ label={label}><Entree type="date" value={fiche[k] || ""} onChange={(e) => maj(k, e.target.value)} /></Champ>;
+  const lst = (k, label, options) => <Champ label={label}><Liste value={fiche[k] || ""} vide="—" options={options} onChange={(e) => maj(k, e.target.value)} /></Champ>;
 
-  const a5 = f?.format_impression !== "A4"; // A5 pour A5 et tickets ; A4 seulement si choisi
+  // Enregistre la fiche (toast « en cours » puis résultat)
+  const enregistrer = () => avecAvis("Enregistrement de la fiche de police en cours…",
+    () => put(`/reservations/${id}/fiche-police`, { fiche, maj_client: majClient }).then((x) => { setD(x); setFiche(x.fiche); setModifie(false); setMajClient(false); return x; }),
+    (x) => `Fiche enregistrée (n° ${x.numero_enregistrement}).`).catch(() => {});
+
+  // Joint un scan ou une photo (image ou PDF)
+  const joindre = (e) => {
+    const fichier = e.target.files?.[0];
+    e.target.value = "";
+    if (!fichier) return;
+    avecAvis("Envoi de la pièce d'identité en cours…", () => envoyerFichier(`/reservations/${id}/fiche-police/pieces`, fichier).then((x) => setD((o) => ({ ...o, pieces: x.pieces }))), "Pièce d'identité jointe.").catch(() => {});
+  };
+  // Affiche un scan : récupération authentifiée puis ouverture dans un nouvel onglet
+  const voir = (p) => avecAvis("Ouverture de la pièce en cours…", async () => {
+    const b = await api(`/pieces-identite/${p.id}`, { blob: true });
+    const url = URL.createObjectURL(b);
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }, "Pièce ouverte.").catch(() => {});
+  // Supprime un scan après confirmation
+  const retirer = (p) => {
+    if (!window.confirm(`Supprimer le scan « ${p.nom} » ?`)) return;
+    avecAvis("Suppression en cours…", () => del(`/pieces-identite/${p.id}`).then((x) => setD((o) => ({ ...o, pieces: x.pieces }))), "Scan supprimé.").catch(() => {});
+  };
+
   return (
-    <Modal titre="Fiche d'enregistrement" sousTitre={f?.reservation.code} icone={ClipboardSignature} couleur="violet" taille="apercu" onFermer={onFermer} modifie={f ? modifie : undefined}
-      pied={f && <>
-        <BoutonPrincipal couleur="clair" icone={Save} disabled={!modifie} onClick={enregistrer}>Enregistrer les accompagnants</BoutonPrincipal>
+    <Modal titre="Fiche de police" sousTitre={d ? `Réservation ${d.reservation} · chambre ${d.chambre}` : undefined} icone={IdCard} couleur="violet" taille="apercu" onFermer={onFermer} modifie={fiche ? modifie : undefined}
+      pied={fiche && <>
+        <BoutonPrincipal couleur="clair" icone={Save} disabled={!modifie} onClick={enregistrer}>Enregistrer</BoutonPrincipal>
         <BoutonPrincipal icone={Printer} disabled={modifie} onClick={() => window.print()}>Imprimer</BoutonPrincipal></>}>
-      {erreur ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700" role="alert">{erreur}</p> : !f ? <Chargement /> : (
+      {erreur ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700" role="alert">{erreur}</p> : !fiche ? <Chargement /> : (
         <div className="space-y-4">
-          <Section titre="Accompagnants (10 au plus)" icone={Plus} couleur="violet">
-            {acc.map((a, i) => (
-              <div key={i} className="mb-3 rounded-lg border bg-slate-50 p-2">
-                <Grille colonnes={3}>
-                  <Champ label="Nom" requis><Entree value={a.nom} onChange={(e) => maj(i, "nom", e.target.value)} /></Champ>
-                  <Champ label="Prénom"><Entree value={a.prenom} onChange={(e) => maj(i, "prenom", e.target.value)} /></Champ>
-                  <Champ label="Date de naissance"><Entree type="date" value={a.date_naissance || ""} onChange={(e) => maj(i, "date_naissance", e.target.value)} /></Champ>
-                  <Champ label="Nationalité"><Liste value={a.nationalite} vide="—" options={NATIONALITES} onChange={(e) => maj(i, "nationalite", e.target.value)} /></Champ>
-                  <Champ label="Type de pièce"><Liste value={a.type_piece} vide="—" options={PIECES} onChange={(e) => maj(i, "type_piece", e.target.value)} /></Champ>
-                  <Champ label="N° de pièce"><Entree value={a.numero_piece} onChange={(e) => maj(i, "numero_piece", e.target.value)} /></Champ>
-                  <Champ label="Lien avec le client"><Entree value={a.lien} placeholder="Conjoint, enfant, collègue…" onChange={(e) => maj(i, "lien", e.target.value)} /></Champ>
-                </Grille>
-                <div className="mt-1 text-right"><BoutonIcone icone={Trash2} couleur="rouge" titre="Retirer cet accompagnant" onClick={() => { setAcc((l) => l.filter((_, j) => j !== i)); setModifie(true); }} /></div>
-              </div>
-            ))}
-            <BoutonPrincipal couleur="clair" icone={Plus} disabled={acc.length >= 10} onClick={() => { setAcc((l) => [...l, { ...VIDE }]); setModifie(true); }}>Ajouter un accompagnant</BoutonPrincipal>
+          {/* Établissement et numéros */}
+          <Section titre="Établissement" icone={Hotel} couleur="violet">
+            <p className="text-sm"><b>{d.hotel.hotel_nom}</b>{d.hotel.hotel_categorie ? ` · ${d.hotel.hotel_categorie}` : ""}</p>
+            <p className="text-xs text-slate-600">N° d'enregistrement : <b>{d.numero_enregistrement || "attribué à l'enregistrement"}</b> · Chambre <b>{d.chambre}</b></p>
           </Section>
-          <div className="mx-auto overflow-x-auto rounded border p-3 shadow-sm" style={{ maxWidth: a5 ? "148mm" : "210mm" }}><Document f={f} acc={acc.filter((a) => a.nom)} a5={a5} /></div>
-          {/* Copie d'impression hors de #root : seule la fiche est imprimée */}
+
+          {/* 1. Identité */}
+          <Section titre="1. Identité" icone={User} couleur="violet">
+            <Grille>
+              {txt("nom", "Nom")}{txt("prenoms", "Prénoms")}
+              {dat("date_naissance", "Date de naissance")}{txt("lieu_naissance", "Lieu de naissance")}
+              <Champ label="Nationalité"><Entree list="nationalites-police" value={fiche.nationalite} onChange={(e) => maj("nationalite", e.target.value)} /><datalist id="nationalites-police">{NATIONALITES.map((n) => <option key={n} value={n} />)}</datalist></Champ>
+              {txt("profession", "Profession")}{txt("pere", "Nom du père")}{txt("mere", "Nom de la mère")}
+              {lst("situation_matrimoniale", "Situation matrimoniale", SITUATIONS)}
+            </Grille>
+          </Section>
+
+          {/* 2. Pièce d'identité + scans */}
+          <Section titre="2. Pièce d'identité" icone={CreditCard} couleur="violet">
+            <Grille>
+              {lst("nature_piece", "Nature de la pièce", PIECES)}
+              {fiche.nature_piece === "autre" && txt("nature_piece_autre", "Précisez la nature")}
+              {txt("numero_piece", "Numéro")}{dat("piece_delivree_le", "Délivrée le")}
+              {txt("piece_delivree_a", "Délivrée à")}{dat("piece_valable_jusqu", "Valable jusqu'au")}
+            </Grille>
+            {/* Scans et photos de la pièce (stockage privé) */}
+            <div className="mt-3 rounded-lg border bg-white p-2">
+              <p className="mb-1 flex items-center gap-2 text-xs font-semibold text-slate-700"><ShieldCheck className="h-4 w-4 text-emerald-600" />Copie de la pièce (stockage privé, 4 fichiers au plus)</p>
+              {d.pieces.length === 0 && <p className="text-xs text-slate-500">Aucun scan joint.</p>}
+              <ul className="space-y-1">
+                {d.pieces.map((p) => (
+                  <li key={p.id} className="flex items-center gap-2 text-sm">
+                    <FileText className="h-4 w-4 text-slate-400" /><span className="min-w-0 flex-1 truncate">{p.nom}</span><span className="text-xs text-slate-400">{Math.round(p.taille / 1024)} Ko</span>
+                    <BoutonIcone icone={Eye} titre="Voir le scan" couleur="bleu" onClick={() => voir(p)} />
+                    <BoutonIcone icone={Trash2} titre="Supprimer le scan" couleur="rouge" onClick={() => retirer(p)} />
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input ref={fichierRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" onChange={joindre} />
+                {/* capture : ouvre l'appareil photo du téléphone ou de la tablette */}
+                <input ref={photoRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={joindre} />
+                <BoutonPrincipal couleur="clair" icone={Paperclip} disabled={d.pieces.length >= 4} onClick={() => fichierRef.current?.click()}>Joindre un scan</BoutonPrincipal>
+                <BoutonPrincipal couleur="clair" icone={Camera} disabled={d.pieces.length >= 4} onClick={() => photoRef.current?.click()}>Prendre une photo</BoutonPrincipal>
+              </div>
+            </div>
+          </Section>
+
+          {/* 3. Coordonnées et résidence */}
+          <Section titre="3. Coordonnées et résidence" icone={MapPin} couleur="violet">
+            <Grille>{txt("domicile", "Domicile habituel (ville, pays)")}{txt("adresse", "Adresse")}{txt("telephone", "Téléphone", { type: "tel" })}{txt("email", "E-mail", { type: "email" })}</Grille>
+          </Section>
+
+          {/* 4. Séjour */}
+          <Section titre="4. Séjour" icone={Plane} couleur="violet">
+            <Grille>
+              {txt("venant_de", "Venant de")}{txt("allant_a", "Allant à")}
+              {dat("date_arrivee", "Date d'arrivée")}{txt("heure_arrivee", "Heure d'arrivée", { type: "time" })}
+              {dat("date_depart", "Date de départ prévue")}
+              <Champ label="Adultes"><Entree type="number" min="0" max="20" value={fiche.nb_adultes} onChange={(e) => maj("nb_adultes", Number(e.target.value) || 0)} /></Champ>
+              <Champ label="Enfants"><Entree type="number" min="0" max="20" value={fiche.nb_enfants} onChange={(e) => maj("nb_enfants", Number(e.target.value) || 0)} /></Champ>
+              {lst("transport", "Moyen de transport", TRANSPORTS)}{txt("immatriculation", "Immatriculation du véhicule")}
+              {lst("motif", "Motif du séjour", MOTIFS)}{fiche.motif === "autre" && txt("motif_autre", "Précisez le motif")}
+            </Grille>
+          </Section>
+
+          {/* 5. Règlement, engagement, signature */}
+          <Section titre="5. Règlement et engagement" icone={PenLine} couleur="violet">
+            <Grille>{lst("mode_reglement", "Mode de règlement", REGLEMENTS)}{txt("organisme_payeur", "Organisme payeur")}{txt("fait_a", "Fait à")}{dat("fait_le", "Fait le")}</Grille>
+            <div className="mt-3"><Interrupteur checked={majClient} onChange={(v) => { setMajClient(v); setModifie(true); }} label="Mettre à jour la fiche client" aide="Recopie l'identité saisie ici dans la fiche du client (les champs vides n'effacent rien)." /></div>
+          </Section>
+
+          {/* Aperçu du document officiel */}
+          <p className="text-xs text-slate-500">Aperçu (enregistrez avant d'imprimer) :</p>
+          <div className="mx-auto overflow-x-auto rounded border p-3 shadow-sm" style={{ maxWidth: "210mm" }}><Document d={{ ...d, fiche }} /></div>
+          {/* Copie d'impression hors de #root : seule la fiche est imprimée, en A4 */}
           {createPortal(
             <div id="zone-impression" className="print-only">
-              <style>{`@media print { #root { display: none !important; } #zone-impression { display: block !important; } @page { size: ${a5 ? "A5" : "A4"}; margin: ${a5 ? "8mm" : "12mm"}; } }`}</style>
-              <Document f={f} acc={acc.filter((a) => a.nom)} a5={a5} />
+              <style>{"@media print { #root { display: none !important; } #zone-impression { display: block !important; } @page { size: A4; margin: 12mm; } }"}</style>
+              <Document d={{ ...d, fiche }} />
             </div>, document.body)}
         </div>
       )}
