@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 14,
+        "titre": "Tarifs saisonniers",
+        "description": "Règles de prix par période : haute saison, fêtes, événements, week-ends, chaque année ou une seule fois, en pourcentage (majoration ou remise) ou à prix fixe, ciblées par type, catégorie ou chambre, avec priorité (une seule règle par nuit, jamais de cumul) et séjour minimum à l'arrivée. Le prix se calcule nuit par nuit pour toutes les réservations (agent, site public, plan) ; les forfaits semaine et mois suivent le rapport saisonnier moyen. Calendrier des prix par chambre et simulateur de séjour. Les réservations déjà enregistrées ne changent jamais de prix. Module « saisonnier » accordé par souscription : sans lui, le tarif de base s'applique.",
+        "date": "03/12/2026",
+        "rubrique": "Tarifs Saisonniers",
+    },
+    {
         "lot": 13,
         "titre": "Téléphone et communications",
         "description": "Annuaire des postes (chambres et services) ; relevé des appels des chambres, saisis ou importés depuis le standard (sans doublon), classés interne / local / mobile / national / international, tarifés à la minute avec franchise et imputés sur le séjour (ligne « Téléphone » de la facture) ; le numéro composé n'est jamais gardé en entier. Réveils programmés avec liste « à passer ». Messages laissés pour un client en séjour, transmis par WhatsApp. Tarifs réservés à la direction.",

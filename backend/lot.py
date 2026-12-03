@@ -6,9 +6,9 @@ et, sur les pages d'administration, « Version X · Lot N · commit · déployé
 """
 
 # Numéro de lot (incrémenté à chaque déploiement)
-LOT = 13
+LOT = 14
 # Libellé court du lot
-LOT_LIBELLE = "Téléphone et communications (appels, réveils, messages)"
+LOT_LIBELLE = "Tarifs saisonniers (périodes, week-ends, séjour minimum)"
 # Version = compteur de déploiements « 1.N »
 VERSION = f"1.{LOT}"
 # Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)

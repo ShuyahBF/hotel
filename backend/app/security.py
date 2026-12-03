@@ -77,6 +77,7 @@ PERMS: dict[str, dict[str, list[str]]] = {
     "conferences": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier", "comptable", "gouvernante"],
                     "ecriture": DIRECTION + ["receptionniste", "vendeur"]},
     "telephonie": {"lecture": DIRECTION + ["receptionniste", "caissier", "comptable"], "ecriture": DIRECTION + ["receptionniste", "caissier"]},
+    "saisonnier": {"lecture": DIRECTION + ["receptionniste", "vendeur", "comptable"], "ecriture": DIRECTION},
     # Rapports : chaque rapport précise lui-même les rôles autorisés (routes/rapports.py)
     "satisfaction": {"lecture": DIRECTION + ["receptionniste", "gouvernante"], "ecriture": DIRECTION + ["receptionniste"]},
     "menu": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier"], "ecriture": DIRECTION + ["receptionniste", "vendeur"]},

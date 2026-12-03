@@ -70,6 +70,11 @@ def _pret(ch: dict, arrivee: date, depart: date, type_sejour: str, adultes: int,
         raise HTTPException(409, "Cette chambre n'est pas réservable (hors service).")
     if adultes + enfants > ch["capacite"]:
         raise HTTPException(400, f"Capacité dépassée : {ch['capacite']} personne(s) au plus dans cette chambre.")
+    # Lot 14 : séjour minimum de la période d'arrivée (tarifs saisonniers)
+    from .. import saisons
+    mini, regle = saisons.sejour_minimum(ch, arrivee)
+    if mini and (depart - arrivee).days < mini:
+        raise HTTPException(409, f"Séjour minimum de {mini} nuits pour une arrivée le {arrivee:%d/%m/%Y} (période « {regle['nom']} »).")
     tarifs.expirer_options()
     autre = tarifs.conflit(ch["id"], arrivee, depart, exclure)
     if autre:
