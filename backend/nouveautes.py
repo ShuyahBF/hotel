@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 15,
+        "titre": "Téléchargement de l'application caisse",
+        "description": "Adresse fixe /api/caisse.apk : elle renvoie toujours vers la dernière version publiée de l'application Android « Hôtel Caisse » dans ShuyahStore. Pratique pour réinstaller sur le terminal POS (Android 5.1) sans changer de lien à chaque version.",
+        "date": "03/12/2026",
+        "rubrique": "Paramètres",
+    },
+    {
         "lot": 14,
         "titre": "Tarifs saisonniers",
         "description": "Règles de prix par période : haute saison, fêtes, événements, week-ends, chaque année ou une seule fois, en pourcentage (majoration ou remise) ou à prix fixe, ciblées par type, catégorie ou chambre, avec priorité (une seule règle par nuit, jamais de cumul) et séjour minimum à l'arrivée. Le prix se calcule nuit par nuit pour toutes les réservations (agent, site public, plan) ; les forfaits semaine et mois suivent le rapport saisonnier moyen. Calendrier des prix par chambre et simulateur de séjour. Les réservations déjà enregistrées ne changent jamais de prix. Module « saisonnier » accordé par souscription : sans lui, le tarif de base s'applique.",

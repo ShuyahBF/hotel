@@ -6,9 +6,9 @@ et, sur les pages d'administration, « Version X · Lot N · commit · déployé
 """
 
 # Numéro de lot (incrémenté à chaque déploiement)
-LOT = 14
+LOT = 15
 # Libellé court du lot
-LOT_LIBELLE = "Tarifs saisonniers (périodes, week-ends, séjour minimum)"
+LOT_LIBELLE = "Lien de téléchargement stable de l'application caisse Android"
 # Version = compteur de déploiements « 1.N »
 VERSION = f"1.{LOT}"
 # Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)
