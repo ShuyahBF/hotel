@@ -35,6 +35,7 @@ const Pressing = lazy(() => import("./pages/portail/Pressing"));
 const Salles = lazy(() => import("./pages/portail/Salles"));
 const Telephonie = lazy(() => import("./pages/portail/Telephonie"));
 const Saisonnier = lazy(() => import("./pages/portail/Saisonnier"));
+const SmsPaiements = lazy(() => import("./pages/portail/SmsPaiements"));
 const Terminaux = lazy(() => import("./pages/portail/Terminaux"));
 const Satisfaction = lazy(() => import("./pages/portail/Satisfaction"));
 const MenuDuJour = lazy(() => import("./pages/portail/MenuDuJour"));
@@ -83,6 +84,7 @@ export default function App() {
           <Route path="vehicules" element={<Page module="vehicules" element={<Vehicules />} />} />
           <Route path="navette" element={<Page module="navette" element={<Navette />} />} />
           <Route path="tarifs-saisonniers" element={<Page module="saisonnier" element={<Saisonnier />} />} />
+          <Route path="sms-paiements" element={<Page module="paiements" element={<SmsPaiements />} />} />
           <Route path="terminaux" element={<Page module="terminaux" element={<Terminaux />} />} />
           <Route path="change" element={<Page module="change" element={<Change />} />} />
           <Route path="restauration" element={<Page module="restauration" element={<Restauration />} />} />

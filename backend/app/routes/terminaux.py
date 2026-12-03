@@ -41,6 +41,8 @@ class ConfigIn(BaseModel):
     largeur: int = Field(32, ge=24, le=64)             # caractères par ligne du ticket (58 mm = 32)
     modes: list[str] = []                              # modes de paiement proposés (vide = tous)
     pied_ticket: str = Field("Merci de votre confiance", max_length=120)
+    lecture_sms: bool = False                          # lire les SMS de paiement mobile (désactivé par défaut)
+    expediteurs_sms: list[str] = ["OrangeMoney", "Orange Money", "MoovMoney", "Moov Money", "Wave"]
     ecran_client: bool = True                          # utiliser le 2e écran (face client) s'il existe
     message_accueil: str = Field("Bienvenue", max_length=80)
     message_merci: str = Field("Merci de votre visite", max_length=80)

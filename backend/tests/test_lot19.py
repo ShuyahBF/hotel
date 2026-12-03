@@ -1,0 +1,62 @@
+"""Lot 19 : SMS de paiement mobile (analyse, rapprochement, confirmation par une personne)."""
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from app.sms_paiement import analyser, suggerer
+
+
+def test_analyse_sms():
+    a = analyser("OrangeMoney", "Vous avez recu 15 000 FCFA de 70123456. Trans ID: MP2612031234AB. Solde: 20 000 FCFA")
+    assert a == {"montant": 15000, "mode": "orange_money", "reference": "MP2612031234AB", "tel": "70123456"}
+    assert analyser("Wave", "Paiement recu: 5.000 F de +226 76 11 22 33")["mode"] == "wave"
+    # Argent sorti, SMS promo ou sans montant : jamais gardés
+    assert analyser("OrangeMoney", "Vous avez envoye 10 000 FCFA a 70123456") is None
+    assert analyser("Moov", "Rechargez 1000 F et gagnez un cadeau") is None
+    assert analyser("Wave", "Vous avez recu un message") is None
+
+
+def test_rapprochement():
+    sms = {"montant": 50000, "tel": "70123456", "texte": "recu"}
+    fs = [{"id": 1, "numero": "F-1", "solde": 50000, "tel": "70 12 34 56"}, {"id": 2, "numero": "F-2", "solde": 20000, "tel": ""}, {"id": 3, "numero": "F-3", "solde": 80000, "tel": ""}]
+    s = suggerer(sms, fs)
+    assert s[0]["facture_id"] == 1 and "même téléphone" in s[0]["raisons"]
+    assert all(x["facture_id"] != 2 for x in s)       # jamais au-delà du solde
+
+
+def _facture(client, h, tel):
+    c = client.post("/api/clients", headers=h, json={"nom": "SM" + uuid.uuid4().hex[:6].upper(), "prenom": "Test", "telephone": tel}).json()
+    f = client.post("/api/factures", headers=h, json={"client_id": c["id"], "type": "facture", "lignes": [{"libelle": "Prestation", "quantite": 1, "pu": 50000}]})
+    assert f.status_code in (200, 201), f.text
+    return f.json()["id"]
+
+
+def test_parcours_sms(client, super_h):
+    tel = "7" + str(uuid.uuid4().int)[:7]
+    fid = _facture(client, super_h, tel)
+    quand = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+    ref = "TX" + uuid.uuid4().hex[:8].upper()
+    sms = {"expediteur": "OrangeMoney", "texte": f"Vous avez recu 50 000 FCFA de {tel}. Trans ID: {ref}", "recu_le": quand}
+    r = client.post("/api/sms-paiements/lot", headers=super_h, json={"sms": [sms, {"expediteur": "Maman", "texte": "Bonne nuit", "recu_le": quand}]})
+    assert r.json() == {"gardes": 1, "doublons": 0, "ignores": 1}
+    # Renvoi du même SMS : aucun doublon
+    assert client.post("/api/sms-paiements/lot", headers=super_h, json={"sms": [sms]}).json()["doublons"] == 1
+    # À vérifier : la facture est proposée, RIEN n'est encaissé tout seul
+    a = [x for x in client.get("/api/sms-paiements", headers=super_h).json()["sms"] if x["reference"] == ref][0]
+    assert a["propositions"][0]["facture_id"] == fid and a["statut"] == "a_verifier"
+    assert client.get(f"/api/factures/{fid}", headers=super_h).json()["solde"] == 50000
+    # Une personne confirme : paiement à l'heure du SMS, source « sms », non marqué hors ligne
+    c = client.post(f"/api/sms-paiements/{a['id']}/confirmer", headers=super_h, json={"facture_id": fid})
+    assert c.status_code == 200, c.text
+    assert client.get(f"/api/factures/{fid}", headers=super_h).json()["solde"] == 0
+    assert client.post(f"/api/sms-paiements/{a['id']}/confirmer", headers=super_h, json={"facture_id": fid}).status_code == 409
+    p = [x for x in client.get("/api/paiements", headers=super_h).json() if x["id"] == c.json()["paiement_id"]][0]
+    assert p["source"] == "sms" and p["hors_ligne"] is False
+
+
+def test_rejet(client, super_h):
+    quand = datetime.now(timezone.utc).isoformat()
+    ref = "RJ" + uuid.uuid4().hex[:8].upper()
+    client.post("/api/sms-paiements/lot", headers=super_h, json={"sms": [{"expediteur": "Wave", "texte": f"Paiement recu 1000 F ID: {ref}", "recu_le": quand}]})
+    a = [x for x in client.get("/api/sms-paiements", headers=super_h).json()["sms"] if x["reference"] == ref][0]
+    assert client.post(f"/api/sms-paiements/{a['id']}/rejeter", headers=super_h).status_code == 200
+    assert client.post(f"/api/sms-paiements/{a['id']}/rejeter", headers=super_h).status_code == 409

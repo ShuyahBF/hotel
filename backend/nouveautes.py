@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 19,
+        "titre": "SMS de paiement mobile",
+        "description": "Les terminaux peuvent lire les SMS Orange Money, Moov Money et Wave (réglable par terminal). Le serveur ne garde que les paiements reçus, propose la facture qui correspond (montant, téléphone, numéro cité) et les range dans « SMS De Paiement » : rien n'est encaissé sans la confirmation d'une personne, avec l'heure réelle du SMS. Les autres SMS du téléphone ne quittent jamais le terminal.",
+        "date": "03/12/2026",
+        "rubrique": "Paiements",
+    },
+    {
         "lot": 18,
         "titre": "Double écran (face client)",
         "description": "Les terminaux à deux écrans affichent au client sa facture pendant l'encaissement : client, total, solde, montant saisi, puis un message de remerciement. Dans « Terminaux », on active ou non le double écran et on choisit le message d'accueil et de remerciement de chaque terminal.",
