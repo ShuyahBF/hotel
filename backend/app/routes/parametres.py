@@ -47,6 +47,12 @@ def lire(u: dict = Depends(exiger("parametres"))):
     return reglages.tout()
 
 
+@router.get("/modes")
+def catalogue_modes(u: dict = Depends(exiger("parametres"))):
+    """Mode courant et état de chaque module (actif ou non, mode minimal, sélection personnalisée du super-administrateur)."""
+    return modes.catalogue()
+
+
 @router.put("/parametres")
 def ecrire(corps: dict, u: dict = Depends(exiger("parametres", True))):
     """Enregistre les réglages fournis après validation (administrateur / super-administrateur)."""
@@ -83,6 +89,13 @@ def ecrire(corps: dict, u: dict = Depends(exiger("parametres", True))):
             if val not in modes.MODES:
                 raise HTTPException(400, "Mode : basic, pro ou business.")
             reglages.ecrire(cle, val)
+        elif cle == "modules_accordes":
+            # Modules accordés selon la souscription : liste de fonctions connues, ou null pour revenir aux modules du mode
+            if u["role"] != "super_admin":
+                raise HTTPException(403, "Seul le super-administrateur peut accorder les modules.")
+            if val is not None and (not isinstance(val, list) or any(f not in modes.FONCTIONS for f in val)):
+                raise HTTPException(400, "Liste de modules invalide.")
+            reglages.ecrire(cle, sorted(set(val)) if val is not None else None)
         elif cle == "responsable_nom":
             if not isinstance(val, str) or len(val) > 120:
                 raise HTTPException(400, "Nom du responsable invalide.")

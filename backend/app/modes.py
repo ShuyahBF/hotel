@@ -20,6 +20,13 @@ FONCTIONS = {
     "vehicules": ("Location de véhicules", 3),
     "navette": ("Navette aéroport", 3),
     "change": ("Opérations de change", 3),
+    # Lots 9 à 14 : modules à la carte (le super-administrateur les accorde selon la souscription)
+    "hors_ligne": ("Travail hors connexion et synchronisation", 1),
+    "restauration": ("Restauration et room service", 3),
+    "blanchisserie": ("Blanchisserie et pressing", 3),
+    "conferences": ("Salles de conférence", 3),
+    "telephonie": ("Téléphone et communications", 3),
+    "saisonnier": ("Tarifs saisonniers", 3),
 }
 
 # Module de droits (security.PERMS) → fonction qui doit être incluse dans l'offre
@@ -36,8 +43,17 @@ def niveau() -> int:
     return MODES[mode()][1]
 
 
+def modules_accordes() -> list[str] | None:
+    """Liste des modules cochés par le super-administrateur selon la souscription ; None = ceux du mode choisi."""
+    m = reglages.lire("modules_accordes")
+    return [f for f in m if f in FONCTIONS] if isinstance(m, list) else None
+
+
 def autorise(fonction: str) -> bool:
-    """La fonction est-elle incluse dans le mode courant ?"""
+    """La fonction est-elle accordée ? Une sélection du super-administrateur l'emporte sur le mode ; sinon le niveau du mode décide."""
+    cochees = modules_accordes()
+    if cochees is not None:
+        return fonction in cochees
     return niveau() >= FONCTIONS[fonction][1]
 
 
@@ -50,6 +66,6 @@ def exiger_fonction(fonction: str) -> None:
 
 def catalogue() -> dict:
     """État envoyé au site : mode courant, fonctions et si elles sont actives."""
-    return {"mode": mode(), "libelle": MODES[mode()][0],
+    return {"mode": mode(), "libelle": MODES[mode()][0], "personnalise": modules_accordes() is not None,
             "modes": [{"cle": k, "libelle": v[0], "niveau": v[1]} for k, v in MODES.items()],
             "fonctions": {k: {"libelle": v[0], "actif": autorise(k), "mode_minimal": next(n for n, (_, niv) in MODES.items() if niv == v[1])} for k, v in FONCTIONS.items()}}

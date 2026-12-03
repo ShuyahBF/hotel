@@ -233,6 +233,7 @@ INDEX = {
     "navettes": [("jour", False), ("statut", False), ("reservation_id", False), ("is_test", False)],
     "taux_change": [("devise", False)],
     "operations_change": [("jour", False), ("devise", False), ("is_test", False)],
+    "idempotence": [("cree_le", False)],
     "enquetes": [("jeton", True), ("reservation_id", False)],
     "menus": [("date", True)],
     "entreprises": [("code", True), ("nom", False), ("is_test", False)],
