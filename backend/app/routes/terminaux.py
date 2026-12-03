@@ -8,7 +8,8 @@ import secrets
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from bson import Binary
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from .. import db, reglages, security
@@ -169,6 +170,50 @@ def activer(corps: ActivationIn, request: Request):
 def terminal_depuis_jeton(jeton: str | None) -> dict | None:
     """Terminal correspondant à l'en-tête X-Terminal (ou None)."""
     return db.un("terminaux", {"jeton_hash": _hache(jeton)}) if jeton else None
+
+
+# --------------------------------------------------- fichiers déposés par un terminal (analyse du matériel : outils du constructeur)
+DEPOT_MAX = 12 * 1024 * 1024  # 12 Mo (un document MongoDB ne dépasse pas 16 Mo)
+
+
+@router.post("/terminal/depot")
+async def deposer(request: Request, nom: str, x_terminal: str | None = Header(None)):
+    """Un terminal activé dépose un fichier .apk (corps brut). Réservé aux terminaux actifs ; lisible seulement par la direction."""
+    t = terminal_depuis_jeton(x_terminal)
+    if not t or t["statut"] != "actif":
+        raise HTTPException(403, "Terminal désactivé ou inconnu.")
+    propre = "".join(c for c in nom if c.isalnum() or c in "._-")[:120]
+    if not propre.lower().endswith(".apk"):
+        raise HTTPException(400, "Seuls les fichiers .apk sont acceptés.")
+    contenu = await request.body()
+    if not contenu.startswith(b"PK"):
+        raise HTTPException(400, "Ce fichier n'est pas un APK.")
+    if len(contenu) > DEPOT_MAX:
+        raise HTTPException(413, "Fichier trop volumineux (12 Mo au plus).")
+    d = db.inserer("depots_terminaux", {"terminal_id": t["id"], "terminal": t["nom"], "nom": propre, "taille": len(contenu), "contenu": Binary(contenu), "cree_le": db.maintenant()})
+    return {"id": d["id"], "nom": propre, "taille": len(contenu)}
+
+
+@router.get("/terminaux-depots")
+def liste_depots(u: dict = Depends(exiger("terminaux"))):
+    """Fichiers déposés par les terminaux (sans leur contenu)."""
+    return [{"id": d["id"], "terminal": d["terminal"], "nom": d["nom"], "taille": d["taille"], "cree_le": d["cree_le"]}
+            for d in db.liste("depots_terminaux", None, [("_id", db.DESC)], 50)]
+
+
+@router.get("/terminaux-depots/{did}")
+def telecharger_depot(did: int, u: dict = Depends(exiger("terminaux"))):
+    d = db.get("depots_terminaux", did)
+    if not d:
+        raise HTTPException(404, "Fichier introuvable.")
+    return Response(bytes(d["contenu"]), media_type="application/vnd.android.package-archive", headers={"Content-Disposition": f'attachment; filename="{d["nom"]}"'})
+
+
+@router.delete("/terminaux-depots/{did}")
+def supprimer_depot(did: int, u: dict = Depends(exiger("terminaux", True))):
+    if not db.supprimer("depots_terminaux", {"_id": did}):
+        raise HTTPException(404, "Fichier introuvable.")
+    return {"ok": True}
 
 
 class EtatIn(BaseModel):
