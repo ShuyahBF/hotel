@@ -113,7 +113,27 @@ def cle_enregistrer(corps: CleIn, u: dict = Depends(utilisateur_courant)):
 
 @router.get("/moi/cles-acces")
 def cles_liste(u: dict = Depends(utilisateur_courant)):
-    return [{"id": c["id"], "appareil": c["appareil"], "cree_le": c["cree_le"].isoformat()} for c in db.liste("cles_acces", {"utilisateur_id": u["id"]})]
+    return [{"id": c["id"], "appareil": c["appareil"], "cree_le": c["cree_le"].isoformat(),
+             "derniere_utilisation": c["derniere_utilisation"].isoformat() if c.get("derniere_utilisation") else None} for c in db.liste("cles_acces", {"utilisateur_id": u["id"]})]
+
+
+@router.get("/admin/cles-acces")
+def cles_toutes(u: dict = Depends(security.exiger("parametres", True))):
+    """Toutes les clés d'accès enregistrées (administrateur) : pour retirer l'appareil d'un agent qui a perdu son téléphone."""
+    cles = db.liste("cles_acces", {})
+    agents = db.par_ids("utilisateurs", [c["utilisateur_id"] for c in cles])
+    return [{"id": c["id"], "appareil": c["appareil"], "agent": f"{agents[c['utilisateur_id']]['prenom']} {agents[c['utilisateur_id']]['nom']}".strip() if c["utilisateur_id"] in agents else "—",
+             "email": agents.get(c["utilisateur_id"], {}).get("email", ""), "cree_le": c["cree_le"].isoformat(),
+             "derniere_utilisation": c["derniere_utilisation"].isoformat() if c.get("derniere_utilisation") else None} for c in cles]
+
+
+@router.delete("/admin/cles-acces/{cid}")
+def cle_retirer_admin(cid: int, u: dict = Depends(security.exiger("parametres", True))):
+    c = db.un("cles_acces", {"_id": cid})
+    if not c or not db.supprimer("cles_acces", {"_id": cid}):
+        raise HTTPException(404, "Clé introuvable.")
+    audit(u["id"], "cle_acces_retiree_admin", f"clé {cid} de l'utilisateur {c['utilisateur_id']}")
+    return {"ok": True}
 
 
 @router.delete("/moi/cles-acces/{cid}")
@@ -153,5 +173,6 @@ def cle_verifier(corps: CleVerif, request: Request):
     except (InvalidSignature, ValueError):
         audit(u["id"], "cle_acces_refusee")
         raise HTTPException(401, "Clé d'accès refusée.")
+    db.maj("cles_acces", c["id"], {"derniere_utilisation": db.maintenant()})   # pour repérer un appareil qui ne sert plus
     audit(u["id"], "connexion_cle_acces", c["appareil"])
     return {"jeton": security.creer_jeton(u), "utilisateur": profil(u)}

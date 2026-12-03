@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 30,
+        "titre": "Gestion des clés d'accès des appareils",
+        "description": "Chaque agent voit ses appareils enregistrés (Mon compte) avec la date de dernière connexion et peut en retirer un. L'administrateur voit toutes les clés (Paramètres, rubrique « Clés D'accès ») et retire l'appareil d'un agent qui a perdu son téléphone ; chaque retrait est tracé dans le journal d'audit.",
+        "date": "04/12/2026",
+        "rubrique": "Paramètres",
+    },
+    {
         "lot": 29,
         "titre": "Clôture de caisse et nouvelles connexions",
         "description": "Clôture de caisse de fin de service depuis le terminal : totaux par mode de paiement, espèces attendues et comptées, écart, ticket numéroté (la direction voit toutes les clôtures du jour). Connexion par code OTP envoyé sur WhatsApp (Transmission Universelle Liluvine) et par clé d'accès de l'appareil (biométrie), pour la future application Hôtel Management Ressources ; l'e-mail et le mot de passe restent disponibles.",

@@ -6,6 +6,7 @@ import { avecAvis } from "../../lib/avis";
 import { useAuth } from "../../lib/auth";
 import PageEntete from "../../components/PageEntete";
 import ChampMotDePasse from "../../components/ChampMotDePasse";
+import ClesAcces from "../../components/parametres/ClesAcces";
 import MonPointage from "../../components/personnel/MonPointage";
 import { BoutonPrincipal } from "../../components/Boutons";
 import { Champ, Section } from "../../components/Champs";
@@ -39,6 +40,7 @@ export default function MonCompte() {
           {user.voit_identites ? "Votre rôle permet de voir les vraies identités des clients et du personnel." : "Pour votre rôle, les identités des clients (« Client C0042 ») et du personnel (« Agent 7F3A ») sont anonymisées par le serveur."}</p>
       </Section>
       <MonPointage />
+      <ClesAcces />
       <Section titre="Changer mon mot de passe" icone={KeyRound} couleur="vert">
         <div className="space-y-3">
           <Champ label="Mot de passe actuel" requis><ChampMotDePasse value={actuel} onChange={(e) => setActuel(e.target.value)} /></Champ>
