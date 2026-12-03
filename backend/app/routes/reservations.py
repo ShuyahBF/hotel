@@ -137,11 +137,13 @@ def plan(debut: date | None = None, jours: int = 14, u: dict = Depends(exiger("r
     for r in resas:
         par_chambre.setdefault(r["chambre_id"], []).append(
             {"id": r["id"], "code": r["code"], "client": nom_client(cache.get("clients", r["client_id"]), u),
-             "arrivee": r["date_arrivee"], "depart": r["date_depart"], "statut": r["statut"], "type_sejour": r["type_sejour"]})
+             "arrivee": r["date_arrivee"], "depart": r["date_depart"], "statut": r["statut"], "type_sejour": r["type_sejour"],
+             "personnes": r["nb_adultes"] + r.get("nb_enfants", 0), "solde_du": r["montant_total"]})
     chambres = db.liste("chambres", {"actif": True}, [("numero", db.ASC)])
     return {"debut": iso(debut), "fin": iso(fin), "jours": jours,
             "chambres": [{"id": c["id"], "numero": c["numero"], "nom": c["nom"], "type": c.get("type", "chambre"),
-                          "statut": c["statut"], "sejours": par_chambre.get(c["id"], [])} for c in chambres]}
+                          "statut": c["statut"], "categorie": c.get("categorie", ""), "etage": c.get("etage", 0), "meuble": c.get("meuble", True),
+                          "capacite": c.get("capacite", 2), "sejours": par_chambre.get(c["id"], [])} for c in chambres]}
 
 
 @router.get("/arrivees-departs")

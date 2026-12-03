@@ -114,9 +114,44 @@ def numero_facture(type_doc: str) -> str:
     return prochain_numero("factures", "numero", "FAC" if type_doc == "facture" else "PRO", 4)
 
 
-def total_facture(lignes: list[dict], remise: int, tva_taux: int) -> dict:
-    """Totaux d'une facture : les prix des lignes sont TTC ; HT et TVA sont déduits."""
+TYPES_TAXE = {
+    "pourcentage": "Pourcentage du montant hors taxes",
+    "par_nuit_personne": "Montant par nuit et par personne",
+    "par_nuit": "Montant par nuit",
+    "par_sejour": "Montant fixe par séjour",
+}
+
+
+def total_facture(lignes: list[dict], remise: int, tva_taux: int = 18, taxes: list[dict] | None = None, nuits: int = 0, personnes: int = 0) -> dict:
+    """Totaux d'une facture. Les prix des lignes sont TTC et les taxes y sont COMPRISES : le montant net à payer (`total_ttc`) ne change
+    pas, les taxes sont simplement DÉDUITES du montant pour être détaillées sur la facture.
+
+    Règle de calcul (dans cet ordre) :
+      1. taxes à montant fixe (par nuit et par personne, par nuit, par séjour) : retirées en premier (elles ne portent pas de TVA) ;
+      2. taxes en pourcentage (TVA…) : extraites du reste, sur la même base hors taxes : base = reste / (1 + somme des taux) ;
+      3. l'écart d'arrondi est ajouté à la dernière taxe en pourcentage : base + taxes = montant net, au franc près.
+    `taxes` = [{nom, type, valeur, actif}] ; sans liste, seule la TVA au taux `tva_taux` est appliquée."""
     brut = sum(int(l.get("quantite", 1)) * int(l.get("pu", 0)) for l in lignes)
-    ttc = max(0, brut - int(remise or 0))
-    ht = round(ttc / (1 + tva_taux / 100))
-    return {"sous_total": brut, "remise": int(remise or 0), "total_ttc": ttc, "total_ht": ht, "tva": ttc - ht, "tva_taux": tva_taux}
+    net = max(0, brut - int(remise or 0))
+    if taxes is None:
+        taxes = [{"nom": "TVA", "type": "pourcentage", "valeur": tva_taux, "actif": True}]
+    actives = [t for t in taxes if t.get("actif", True) and float(t.get("valeur") or 0) > 0]
+    detail: list[dict] = []
+    reste = net
+    for t in (x for x in actives if x["type"] != "pourcentage"):
+        facteur = {"par_nuit_personne": nuits * personnes, "par_nuit": nuits, "par_sejour": 1}.get(t["type"], 0)
+        montant = min(reste, round(float(t["valeur"]) * facteur))
+        reste -= montant
+        detail.append({"nom": t["nom"], "type": t["type"], "valeur": t["valeur"], "base": None, "montant": montant})
+    pct = [x for x in actives if x["type"] == "pourcentage"]
+    somme_taux = sum(float(x["valeur"]) for x in pct) / 100
+    hors_taxes = round(reste / (1 + somme_taux)) if pct else reste
+    lignes_pct = [{"nom": x["nom"], "type": "pourcentage", "valeur": x["valeur"], "base": hors_taxes,
+                   "montant": round(hors_taxes * float(x["valeur"]) / 100)} for x in pct]
+    if lignes_pct:
+        lignes_pct[-1]["montant"] += reste - hors_taxes - sum(x["montant"] for x in lignes_pct)  # écart d'arrondi
+    detail += lignes_pct
+    total_taxes = sum(x["montant"] for x in detail)
+    tva = sum(x["montant"] for x in lignes_pct)
+    return {"sous_total": brut, "remise": int(remise or 0), "total_ttc": net, "total_ht": net - total_taxes, "tva": tva,
+            "tva_taux": float(pct[0]["valeur"]) if pct else 0, "taxes": detail, "total_taxes": total_taxes}

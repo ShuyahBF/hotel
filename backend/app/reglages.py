@@ -10,7 +10,15 @@ DEFAUTS = {
     "hotel_description": "Chambres confortables et appartements meublés ou non, à la nuit, à la semaine ou au mois, au cœur de la ville.",
     "devise": "FCFA",
     "tva_taux": 18,
-    "taxe_sejour": 0,  # FCFA par personne et par nuit (0 = non appliquée)
+    "hotel_ifu": "",
+    "hotel_rccm": "",
+    "facture_pied": "Merci de votre confiance. Les taxes indiquées sont comprises dans le montant net à payer.",
+    "impression_format": "A4",  # A4 | A5 | ticket80 | ticket58
+    # Taxes COMPRISES dans le prix : déduites du montant net et détaillées sur chaque facture (valeur 0 = non appliquée)
+    "taxes": [
+        {"code": "tva", "nom": "TVA", "type": "pourcentage", "valeur": 18, "actif": True},
+        {"code": "tdt", "nom": "Taxe de développement touristique", "type": "par_nuit_personne", "valeur": 0, "actif": False},
+    ],
     "heure_arrivee": "14:00",
     "heure_depart": "12:00",
     "acompte_pourcentage": 30,
@@ -40,3 +48,10 @@ def ecrire(cle: str, valeur) -> None:
     db.col("parametres").replace_one({"_id": cle}, {"valeur": valeur}, upsert=True)
     cache.vider("reglages")
     cache.vider("public")
+
+
+def taxes_actives() -> list[dict]:
+    """Taxes à appliquer aux nouvelles factures : liste des Paramètres ; à défaut, la TVA au taux enregistré (`tva_taux`)."""
+    if db.col("parametres").find_one({"_id": "taxes"}) is None:
+        return [{"code": "tva", "nom": "TVA", "type": "pourcentage", "valeur": tout().get("tva_taux", 18), "actif": True}]
+    return [t for t in lire("taxes") if t.get("actif", True) and float(t.get("valeur") or 0) > 0]

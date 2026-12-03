@@ -1,4 +1,4 @@
-// Rubrique « Établissement » : identité de l'hôtel, taxes, horaires, acompte et délai d'option.
+// Rubrique « Établissement » : identité de l'hôtel, horaires, acompte et délai d'option.
 import React, { useState } from "react";
 import { Building2, Clock, FileText, Globe, Mail, MapPin, Percent, Phone, Save, Wallet } from "lucide-react";
 import { put } from "../../lib/api";
@@ -6,8 +6,8 @@ import { avecAvis } from "../../lib/avis";
 import { BoutonPrincipal } from "../Boutons";
 import { Champ, Entree, Grille, Section, ZoneTexte } from "../Champs";
 
-const CHAMPS = ["hotel_nom", "hotel_slogan", "hotel_adresse", "hotel_telephone", "hotel_email", "hotel_description", "devise", "heure_arrivee", "heure_depart", "tva_taux", "taxe_sejour", "acompte_pourcentage", "delai_option_heures"];
-const ENTIERS = ["tva_taux", "taxe_sejour", "acompte_pourcentage", "delai_option_heures"];
+const CHAMPS = ["hotel_nom", "hotel_slogan", "hotel_adresse", "hotel_telephone", "hotel_email", "hotel_description", "devise", "heure_arrivee", "heure_depart", "acompte_pourcentage", "delai_option_heures"];
+const ENTIERS = ["acompte_pourcentage", "delai_option_heures"];
 
 export default function Etablissement({ params, ecriture, onEnregistre, onModifie }) {
   const initial = Object.fromEntries(CHAMPS.map((k) => [k, params[k] ?? ""]));
@@ -33,10 +33,8 @@ export default function Etablissement({ params, ecriture, onEnregistre, onModifi
         </Grille>
         <div className="mt-3"><Champ label="Description (page d'accueil)"><ZoneTexte value={f.hotel_description} disabled={!ecriture} onChange={(e) => maj("hotel_description", e.target.value)} /></Champ></div>
       </Section>
-      <Section titre="Taxes, acompte et horaires" icone={Percent} couleur="orange">
+      <Section titre="Acompte et horaires" icone={Percent} couleur="orange">
         <Grille>
-          {t("tva_taux", "TVA (%)", Percent, { props: { type: "number", min: 0, max: 40 } })}
-          {t("taxe_sejour", "Taxe de séjour (FCFA / personne / nuit)", Wallet, { aide: "0 = non appliquée", props: { type: "number", min: 0 } })}
           {t("acompte_pourcentage", "Acompte demandé (%)", Percent, { props: { type: "number", min: 0, max: 100 } })}
           {t("delai_option_heures", "Délai d'option (heures)", Clock, { aide: "Une réservation du site non payée est libérée après ce délai.", props: { type: "number", min: 1 } })}
           {t("heure_arrivee", "Heure d'arrivée", Clock, { props: { type: "time" } })}

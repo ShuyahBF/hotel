@@ -17,9 +17,28 @@ router = APIRouter(prefix="/api", tags=["parametres"])
 
 # Réglages modifiables et leur type attendu
 CHAMPS_TEXTE = ["hotel_nom", "hotel_slogan", "hotel_adresse", "hotel_telephone", "hotel_email", "hotel_description",
-                "devise", "heure_arrivee", "heure_depart"]
-CHAMPS_ENTIERS = {"tva_taux": (0, 40), "taxe_sejour": (0, 100000), "acompte_pourcentage": (0, 100), "delai_option_heures": (1, 720)}
+                "devise", "heure_arrivee", "heure_depart", "hotel_ifu", "hotel_rccm", "facture_pied"]
+CHAMPS_ENTIERS = {"tva_taux": (0, 40), "acompte_pourcentage": (0, 100), "delai_option_heures": (1, 720)}
 MODES_EN_LIGNE = {"orange_money", "moov_money", "wave", "carte"}
+
+
+def _valider_taxes(val) -> list[dict]:
+    """Contrôle la liste des taxes (8 au plus) : nom, mode de calcul, valeur positive, actif. Retourne la liste nettoyée."""
+    from ..tarifs import TYPES_TAXE
+    if not isinstance(val, list) or len(val) > 8:
+        raise HTTPException(400, "Liste de taxes invalide (8 taxes au plus).")
+    res = []
+    for i, t in enumerate(val):
+        nom = str(t.get("nom", "")).strip()[:60]
+        v = t.get("valeur")
+        if not nom or t.get("type") not in TYPES_TAXE or isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            raise HTTPException(400, f"Taxe n° {i + 1} invalide : nom, mode de calcul et valeur positive obligatoires.")
+        if t["type"] == "pourcentage" and v > 100:
+            raise HTTPException(400, f"« {nom} » : un pourcentage ne dépasse pas 100.")
+        if v > 10_000_000:
+            raise HTTPException(400, f"« {nom} » : valeur trop grande.")
+        res.append({"code": re.sub(r"[^a-z0-9]+", "_", nom.lower())[:30] or f"taxe{i}", "nom": nom, "type": t["type"], "valeur": v, "actif": bool(t.get("actif", True))})
+    return res
 
 
 @router.get("/parametres")
@@ -43,6 +62,12 @@ def ecrire(corps: dict, u: dict = Depends(exiger("parametres", True))):
             if not isinstance(val, int) or isinstance(val, bool) or not lo <= val <= hi:
                 raise HTTPException(400, f"« {cle} » doit être un entier entre {lo} et {hi}.")
             reglages.ecrire(cle, val)
+        elif cle == "taxes":
+            reglages.ecrire("taxes", _valider_taxes(val))
+        elif cle == "impression_format":
+            if val not in ("A4", "A5", "ticket80", "ticket58"):
+                raise HTTPException(400, "Format d'impression : A4, A5, ticket80 ou ticket58.")
+            reglages.ecrire("impression_format", val)
         elif cle == "roles_identites_visibles":
             # Les rôles de la direction voient toujours les identités ; l'administrateur peut en ajouter d'autres
             if not isinstance(val, list) or any(r not in ROLES for r in val):

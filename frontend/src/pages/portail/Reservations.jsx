@@ -19,7 +19,7 @@ import { titreMenu } from "../../lib/titreMenu";
 export default function Reservations() {
   const { peut } = useAuth();
   const ecriture = peut("reservations", true);
-  const [onglet, setOnglet] = useState("liste");
+  const [onglet, setOnglet] = useState("plan");
   const [f, setF] = useState({ statut: "", type_sejour: "", source: "", du: "", au: "", q: "" });
   const [lignes, setLignes] = useState(null);
   const [erreur, setErreur] = useState("");
@@ -57,8 +57,8 @@ export default function Reservations() {
         {ecriture && <BoutonPrincipal icone={Plus} onClick={() => setNouvelle({})}>Nouvelle réservation</BoutonPrincipal>}
       </PageEntete>
       <div className="mb-3 flex rounded-t-xl border-b bg-slate-50" role="tablist">
-        <Onglet id="liste" icone={ClipboardCheck}>{titreMenu("Liste")}</Onglet>
         <Onglet id="plan" icone={CalendarRange}>{titreMenu("Plan des chambres")}</Onglet>
+        <Onglet id="liste" icone={ClipboardCheck}>{titreMenu("Liste")}</Onglet>
       </div>
       {onglet === "liste" ? (
         <>
@@ -74,7 +74,7 @@ export default function Reservations() {
           {erreur && <p className="mb-2 text-sm text-rose-700">{erreur}</p>}
           {lignes === null ? <Chargement /> : <DataTable colonnes={colonnes} lignes={lignes} onLigne={(r) => setDetail(r.id)} selection={detail} vide="Aucune réservation ne correspond à ces filtres." />}
         </>
-      ) : <PlanChambres version={version} onDetail={setDetail} onNouvelle={ecriture ? setNouvelle : undefined} />}
+      ) : <PlanChambres version={version} selectionne={detail} onDetail={setDetail} onNouvelle={ecriture ? setNouvelle : undefined} />}
       {nouvelle && <NouvelleReservation initial={nouvelle} onFermer={() => setNouvelle(null)} onFait={() => { setNouvelle(null); apresChangement(); }} />}
       {detail && <DetailReservation id={detail} onFermer={() => setDetail(null)} onChange={apresChangement} />}
     </div>

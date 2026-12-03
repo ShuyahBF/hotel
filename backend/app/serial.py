@@ -127,13 +127,13 @@ def s_facture(f: dict, viewer: dict, detail: bool = False, cache: Cache | None =
     """Facture / proforma avec totaux, montant payé et solde."""
     cache = cache or Cache()
     cl = cache.get("clients", f["client_id"])
-    tot = total_facture(f.get("lignes") or [], f.get("remise", 0), f.get("tva_taux", 18))
+    tot = total_facture(f.get("lignes") or [], f.get("remise", 0), f.get("tva_taux", 18), f.get("taxes"), f.get("nuits", 0), f.get("personnes", 0))
     paye = db.somme("paiements", "montant", {"facture_id": f["id"], "statut": "reussi"}) if paye is None else paye
     res = {
         "id": f["id"], "numero": f["numero"], "type": f["type"], "statut": f["statut"], "reservation_id": f.get("reservation_id"),
         "client_id": f["client_id"], "client": nom_client(cl, viewer), "client_code": cl["code"],
         "date_emission": f["date_emission"], "total_ttc": tot["total_ttc"], "total_ht": tot["total_ht"],
-        "tva": tot["tva"], "tva_taux": f.get("tva_taux", 18), "remise": f.get("remise", 0), "paye": paye,
+        "tva": tot["tva"], "tva_taux": tot["tva_taux"], "taxes": tot["taxes"], "total_taxes": tot["total_taxes"], "remise": f.get("remise", 0), "paye": paye,
         "solde": max(0, tot["total_ttc"] - paye) if f["statut"] != "annulee" else 0,
     }
     if detail:

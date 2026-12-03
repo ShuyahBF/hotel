@@ -1,4 +1,4 @@
-// Factures et proforma : liste par onglets, création, aperçu A4 + impression, transformation en facture, encaissement, annulation.
+// Factures et proforma : liste par onglets, création, aperçu (A4, A5, ticket 80 / 58 mm) + impression, transformation en facture, encaissement, annulation.
 import React, { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Ban, CreditCard, Eye, FilePlus2, FileText, Pencil, Plus, Printer, Receipt, Search } from "lucide-react";
@@ -10,7 +10,7 @@ import Chargement from "../../components/Chargement";
 import { Champ, Entree, Liste, ZoneTexte } from "../../components/Champs";
 import { BoutonActualiser, BoutonIcone, BoutonPrincipal } from "../../components/Boutons";
 import CreerFacture from "../../components/factures/CreerFacture";
-import { Document, ZoneImpression } from "../../components/factures/DocumentFacture";
+import { Document, OPTIONS_FORMAT, FORMATS, ZoneImpression } from "../../components/factures/DocumentFacture";
 import EncaisserModal from "../../components/paiements/EncaisserModal";
 import { get, post } from "../../lib/api";
 import { avecAvis } from "../../lib/avis";
@@ -20,7 +20,7 @@ import { useAuth } from "../../lib/auth";
 
 const ONGLETS = [["toutes", "Toutes", {}], ["proforma", "Proforma", { type: "proforma" }], ["factures", "Factures", { type: "facture" }], ["encaisser", "À encaisser", { statut: "emise,partielle" }]];
 
-// Aperçu d'une facture : document A4, impression, actions en pictogrammes
+// Aperçu d'une facture : document au format choisi (A4, A5, ticket), impression, actions en pictogrammes
 function Apercu({ id, onFermer, onChange }) {
   const { peut } = useAuth();
   const ecriture = peut("factures", true);
@@ -30,6 +30,9 @@ function Apercu({ id, onFermer, onChange }) {
   const [modifier, setModifier] = useState(false);
   const [annuler, setAnnuler] = useState(false);
   const [motif, setMotif] = useState("");
+  // Format d'impression : le dernier choix de CE navigateur, sinon le format par défaut réglé dans les Paramètres
+  const [formatChoisi, setFormatChoisi] = useState(() => { try { const v = localStorage.getItem("hotel_format_impression"); return FORMATS[v] ? v : null; } catch { return null; } });
+  const changerFormat = (v) => { setFormatChoisi(v); try { localStorage.setItem("hotel_format_impression", v); } catch { /* stockage indisponible */ } };
   const charger = useCallback(() => get(`/factures/${id}`).then(setF).catch((e) => setErreur(e.message)), [id]);
   useEffect(() => { charger(); }, [charger]);
   const apres = () => { charger(); onChange?.(); };
@@ -37,6 +40,7 @@ function Apercu({ id, onFermer, onChange }) {
   if (erreur) return <Modal titre="Facture" icone={Receipt} onFermer={onFermer}><p className="text-rose-700">{erreur}</p></Modal>;
   if (!f) return <Modal titre="Facture" icone={Receipt} taille="apercu" onFermer={onFermer}><Chargement /></Modal>;
   const ouverte = f.statut !== "annulee";
+  const format = formatChoisi || (FORMATS[f.format_impression] ? f.format_impression : "A4");
   const emettre = () => avecAvis("Émission de la facture en cours…", () => post(`/factures/${id}/emettre`), (x) => `Facture ${x.numero} émise.`).then(apres).catch(() => {});
   const confirmerAnnulation = () => avecAvis("Annulation en cours…", () => post(`/factures/${id}/annuler`, { motif }), "Document annulé.").then(() => { setAnnuler(false); apres(); }).catch(() => {});
   return (
@@ -48,9 +52,12 @@ function Apercu({ id, onFermer, onChange }) {
         {ecriture && ouverte && !(f.type === "facture" && f.paye > 0) && <BoutonIcone icone={Pencil} couleur="bleu" titre="Modifier les lignes" onClick={() => setModifier(true)} />}
         {ecriture && ouverte && <BoutonIcone icone={Ban} couleur="rouge" titre="Annuler" onClick={() => setAnnuler(true)} />}
       </div>}>
-      <div className="mb-2 flex items-center gap-2"><Etat table={STATUT_FACTURE} valeur={f.statut} /></div>
-      <div className="rounded-xl border bg-slate-100 p-2"><Document f={f} /></div>
-      <ZoneImpression f={f} />
+      <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
+        <Etat table={STATUT_FACTURE} valeur={f.statut} />
+        <div className="w-60"><Champ label="Format d'impression"><Liste icone={Printer} value={format} onChange={(e) => changerFormat(e.target.value)} options={OPTIONS_FORMAT} /></Champ></div>
+      </div>
+      <div className="overflow-x-auto rounded-xl border bg-slate-200 p-2"><Document f={f} format={format} /></div>
+      <ZoneImpression f={f} format={format} />
       {encaisser && <EncaisserModal facture={{ id: f.id, numero: f.numero, solde: f.solde }} onFermer={() => setEncaisser(false)} onFait={() => { setEncaisser(false); apres(); }} />}
       {modifier && <CreerFacture facture={f} onFermer={() => setModifier(false)} onFait={() => { setModifier(false); apres(); }} />}
       {annuler && (
@@ -86,7 +93,8 @@ export default function Factures() {
     { cle: "client", titre: "Client" },
     { cle: "type", titre: "Type", valeur: (f) => (f.type === "proforma" ? "Proforma" : "Facture") },
     { cle: "statut", titre: "Statut", valeur: (f) => STATUT_FACTURE[f.statut]?.libelle, rendu: (f) => <Etat table={STATUT_FACTURE} valeur={f.statut} /> },
-    { cle: "total_ttc", titre: "Total TTC", type: "montant", total: true, rendu: (f) => fcfa(f.total_ttc) },
+    { cle: "total_ttc", titre: "Net à payer", type: "montant", total: true, rendu: (f) => fcfa(f.total_ttc) },
+    { cle: "total_taxes", titre: "Dont taxes", type: "montant", total: true, rendu: (f) => fcfa(f.total_taxes) },
     { cle: "paye", titre: "Payé", type: "montant", total: true, classe: "text-emerald-700", rendu: (f) => fcfa(f.paye) },
     { cle: "solde", titre: "Solde", type: "montant", total: true, rendu: (f) => <span className={f.solde > 0 ? "font-semibold text-rose-700" : "text-slate-500"}>{fcfa(f.solde)}</span> },
     { cle: "act", titre: "Actions", actions: true, rendu: (f) => (

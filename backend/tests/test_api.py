@@ -328,3 +328,43 @@ def test_signal_de_presence_sawali(monkeypatch):
     assert recus and recus[0]["application"] and recus[0]["version"].startswith("1.") and recus[0]["machine"]
     monkeypatch.setenv("HOTEL_PRESENCE_URL", "http://127.0.0.1:9/inexistant")
     assert presence.envoyer() is False
+
+
+def test_taxes_comprises_dans_le_montant_net():
+    """Les taxes sont DÉDUITES du montant net (comprises dedans) : hors taxes + taxes = net, au franc près."""
+    from app.tarifs import total_facture
+    lignes = [{"libelle": "Hébergement", "quantite": 3, "pu": 30000}]
+    taxes = [{"nom": "TVA", "type": "pourcentage", "valeur": 18, "actif": True},
+             {"nom": "Taxe de développement touristique", "type": "par_nuit_personne", "valeur": 500, "actif": True},
+             {"nom": "Taxe inactive", "type": "par_nuit", "valeur": 1000, "actif": False}]
+    t = total_facture(lignes, 0, 18, taxes, nuits=3, personnes=2)
+    assert t["total_ttc"] == 90000 and t["total_taxes"] == 16271 and t["total_ht"] == 73729
+    assert [x["nom"] for x in t["taxes"]] == ["Taxe de développement touristique", "TVA"]
+    assert t["taxes"][0]["montant"] == 3000 and t["tva"] == 13271 and t["total_ht"] + t["total_taxes"] == t["total_ttc"]
+    # La remise réduit le montant net ; les taxes suivent
+    assert total_facture(lignes, 10000, 18, taxes, 3, 2)["total_ttc"] == 80000
+    # Sans liste de taxes : TVA seule (anciennes factures)
+    assert total_facture(lignes, 0, 18)["taxes"][0]["nom"] == "TVA"
+
+
+def test_parametres_taxes_et_format_impression(client, super_h):
+    """Les taxes se configurent (validation), le format d'impression se règle, et chaque facture garde l'instantané des taxes."""
+    assert client.put("/api/parametres", headers=super_h, json={"taxes": [{"nom": "", "type": "pourcentage", "valeur": 5}]}).status_code == 400
+    assert client.put("/api/parametres", headers=super_h, json={"taxes": [{"nom": "X", "type": "inconnu", "valeur": 5}]}).status_code == 400
+    assert client.put("/api/parametres", headers=super_h, json={"impression_format": "A3"}).status_code == 400
+    ok = client.put("/api/parametres", headers=super_h, json={"impression_format": "ticket80", "hotel_ifu": "00123456A", "taxes": [
+        {"nom": "TVA", "type": "pourcentage", "valeur": 18, "actif": True},
+        {"nom": "Taxe de développement touristique", "type": "par_nuit_personne", "valeur": 500, "actif": True}]})
+    assert ok.status_code == 200 and ok.json()["impression_format"] == "ticket80"
+    ch = client.post("/api/chambres", headers=super_h, json={"numero": "T-TAX", "nom": "Chambre taxes", "tarif_nuit": 30000}).json()
+    cl = client.get("/api/clients", headers=super_h).json()[0]
+    r = client.post("/api/reservations", headers=super_h, json={"client_id": cl["id"], "chambre_id": ch["id"], "date_arrivee": (date.today() + timedelta(days=400)).isoformat(), "nombre": 3, "nb_adultes": 2}).json()
+    f = client.post("/api/factures", headers=super_h, json={"reservation_id": r["id"], "type": "facture"}).json()
+    assert f["total_ttc"] == 90000 and f["total_taxes"] == 16271 and f["total_ht"] == 73729 and len(f["taxes"]) == 2
+    detail = client.get(f"/api/factures/{f['id']}", headers=super_h).json()
+    assert detail["hotel"]["hotel_ifu"] == "00123456A" and detail["format_impression"] == "ticket80"
+    # Les taxes appliquées à une facture ne changent plus quand les taux changent
+    client.put("/api/parametres", headers=super_h, json={"taxes": [{"nom": "TVA", "type": "pourcentage", "valeur": 10, "actif": True}]})
+    assert client.get(f"/api/factures/{f['id']}", headers=super_h).json()["total_taxes"] == 16271
+    # Retour aux réglages de départ pour la suite des tests
+    client.put("/api/parametres", headers=super_h, json={"impression_format": "A4", "taxes": [{"nom": "TVA", "type": "pourcentage", "valeur": 18, "actif": True}]})
