@@ -14,3 +14,8 @@ createRoot(document.getElementById("root")).render(
     </AuthProvider>
   </BrowserRouter>
 );
+
+// Service worker (lot 9) : garde la coquille du site pour l'ouvrir sans Internet ; en production seulement
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => { /* hors connexion indisponible, sans gravité */ }); });
+}

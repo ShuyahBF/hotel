@@ -1,4 +1,6 @@
 // Client HTTP du site : ajoute le jeton, transforme les erreurs du serveur en messages lisibles en français.
+import { donneesAJour, ecritureMettableEnFile, cleCache, lectureCachable, memoriser, mettreEnFile, nouvelleCle, relire, signalerDonneesAnciennes } from "./horsLigne";
+
 const CLE_JETON = "hotel_jeton";
 
 // Le stockage du navigateur peut être indisponible (navigation privée) : tout est protégé par try/catch
@@ -29,10 +31,19 @@ export async function api(chemin, { methode = "GET", corps, params, fichier, blo
   let body;
   if (fichier) body = fichier;
   else if (corps !== undefined) { entetes["Content-Type"] = "application/json"; body = JSON.stringify(corps); }
+  // Écriture mise en file hors connexion : une clé d'idempotence évite tout doublon lors du rejeu (le serveur la reconnaît)
+  const enFile = !sansJeton && !fichier && !blob && methode !== "GET" && ecritureMettableEnFile(methode, chemin);
+  if (enFile) entetes["X-Cle-Idempotence"] = nouvelleCle();
   let rep;
   try {
     rep = await fetch(`/api${chemin}${requete(params)}`, { method: methode, headers: entetes, body });
   } catch {
+    // Réseau coupé : lecture servie depuis le cache local, écriture gardée dans la file d'attente
+    if (methode === "GET" && !blob && !sansJeton && lectureCachable(chemin)) {
+      const gardee = await relire(cleCache(chemin, params));
+      if (gardee) { signalerDonneesAnciennes(gardee.le); return gardee.donnees; }
+    }
+    if (enFile) return mettreEnFile(methode, chemin, corps, jeton);
     throw new ErreurApi("Serveur injoignable : vérifiez votre connexion internet.", 0);
   }
   if (rep.status === 401 && !sansJeton && lireJeton()) {
@@ -48,7 +59,10 @@ export async function api(chemin, { methode = "GET", corps, params, fichier, blo
     throw new ErreurApi(detail, rep.status);
   }
   if (blob) return rep.blob();
-  return rep.json();
+  const donnees = await rep.json();
+  // Lecture réussie : copie locale pour le mode hors connexion
+  if (methode === "GET" && !sansJeton && lectureCachable(chemin)) { memoriser(cleCache(chemin, params), donnees); donneesAJour(); }
+  return donnees;
 }
 
 export const get = (chemin, params) => api(chemin, { params });
