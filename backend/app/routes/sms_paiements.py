@@ -76,12 +76,26 @@ def recevoir(corps: LotIn, u: dict = Depends(exiger("paiements", True))):
 @router.get("/sms-paiements")
 def liste(statut: str = "a_verifier", u: dict = Depends(exiger("paiements"))):
     """SMS d'un statut donné, avec les factures proposées (rapprochement par montant, téléphone, numéro cité)."""
-    docs = db.liste("sms_paiements", {"statut": statut}, [("recu_le", db.DESC)], limite=300)
+    filtre = {} if statut == "tous" else {"statut": statut}
+    docs = db.liste("sms_paiements", filtre, [("recu_le", db.DESC)], limite=300)
     ouvertes = _factures_ouvertes(u) if statut == "a_verifier" else []
     return {"sms": [{"id": d["id"], "expediteur": d["expediteur"], "texte": d["texte"], "recu_le": d["recu_le"].isoformat(), "montant": d["montant"], "mode": d["mode"],
-                     "reference": d["reference"], "tel": d["tel"], "statut": d["statut"], "paiement_id": d.get("paiement_id"),
+                     "reference": d["reference"], "tel": d["tel"], "solde": d.get("solde"), "statut": d["statut"], "paiement_id": d.get("paiement_id"),
                      "propositions": suggerer(d, ouvertes) if statut == "a_verifier" else []} for d in docs],
-            "a_verifier": db.compter("sms_paiements", {"statut": "a_verifier"})}
+            "a_verifier": db.compter("sms_paiements", {"statut": "a_verifier"}),
+            # Récapitulatif comme dans « Lecture des SMS » d'auRor : nombre de SMS par statut et, par opérateur, nombre et total des paiements gardés
+            "compteurs": {k: db.compter("sms_paiements", {"statut": k}) for k in ("a_verifier", "confirme", "rejete", "ignore")},
+            "operateurs": _resume_operateurs()}
+
+
+def _resume_operateurs() -> list[dict]:
+    par: dict[str, dict] = {}
+    for d in db.liste("sms_paiements", {}, [("recu_le", db.DESC)], limite=2000):
+        o = par.setdefault(d["mode"], {"mode": d["mode"], "nb": 0, "total": 0, "confirmes": 0})
+        o["nb"] += 1; o["total"] += d["montant"]
+        if d["statut"] == "confirme":
+            o["confirmes"] += 1
+    return sorted(par.values(), key=lambda o: -o["nb"])
 
 
 def _en_attente(sid: int) -> dict:

@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 27,
+        "titre": "Lecture des SMS de paiement comme auRor",
+        "description": "L'analyse des SMS reprend les règles d'auRor : le solde annoncé n'est plus pris pour le montant, les promotions sont écartées, le numéro de transaction Orange est lu, les dépôts et versements sont reconnus. La page « SMS De Paiement » a des onglets (À vérifier, Confirmés, Rejetés, Ignorés, Tous) et un récapitulatif par opérateur.",
+        "date": "04/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 26,
         "titre": "Retrait des cartes NFC depuis le terminal",
         "description": "Une carte perdue ou rendue se retire depuis le terminal (bouton « Retirer une carte NFC », puis passage de la carte). La carte d'un membre du personnel ne peut être retirée que par un administrateur.",
