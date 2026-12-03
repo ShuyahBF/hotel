@@ -11,6 +11,8 @@ const ECRITURES = [
   ["POST", /^\/reservations$/], ["POST", /^\/clients$/], ["POST", /^\/paiements$/], ["POST", /^\/reservations\/\d+\/(arrivee|depart|paiement)$/],
   ["POST", /^\/services$/], ["POST", /^\/services\/\d+\/(demarrer|terminer)$/], ["POST", /^\/locations$/], ["POST", /^\/locations\/\d+\/(depart|retour)$/],
   ["POST", /^\/navettes$/], ["POST", /^\/navettes\/\d+\/(confirmer|demarrer|terminer)$/], ["POST", /^\/change\/operations$/],
+  ["POST", /^\/pressing\/tickets$/], ["POST", /^\/pressing\/tickets\/\d+\/(traiter|pret|regler|remettre)$/],
+  ["POST", /^\/restauration\/commandes$/], ["POST", /^\/restauration\/commandes\/\d+\/(preparer|prete|servir)$/],
 ];
 
 // Chemin de lecture mis en cache ?
