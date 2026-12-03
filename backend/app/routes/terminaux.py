@@ -47,6 +47,11 @@ class ConfigIn(BaseModel):
     ecran_client: bool = True                          # utiliser le 2e écran (face client) s'il existe
     message_accueil: str = Field("Bienvenue", max_length=80)
     message_merci: str = Field("Merci de votre visite", max_length=80)
+    # Apparence du 2e écran (réglable par le super-administrateur seulement) : couleurs « #RRGGBB »
+    ecran_fond: str = Field("#000000", pattern=r"^#[0-9A-Fa-f]{6}$")
+    ecran_titre: str = Field("#7DD3FC", pattern=r"^#[0-9A-Fa-f]{6}$")
+    ecran_texte: str = Field("#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    ecran_taille_montant: int = Field(58, ge=30, le=80)     # taille du grand montant (px)
 
 
 class TerminalIn(BaseModel):
@@ -103,8 +108,13 @@ def _terminal(tid: int) -> dict:
 
 @router.put("/terminaux/{tid}")
 def modifier(tid: int, corps: TerminalIn, u: dict = Depends(exiger("terminaux", True))):
-    _terminal(tid)
-    db.maj("terminaux", tid, {"nom": corps.nom.strip(), "config": _verifier_config(corps.config)})
+    t = _terminal(tid)
+    cfg = _verifier_config(corps.config)
+    if u["role"] != "super_admin":                      # l'apparence de l'écran client n'est modifiable que par le super-administrateur
+        for k in ("ecran_fond", "ecran_titre", "ecran_texte", "ecran_taille_montant"):
+            if k in t["config"]:
+                cfg[k] = t["config"][k]
+    db.maj("terminaux", tid, {"nom": corps.nom.strip(), "config": cfg})
     audit(u["id"], "terminal_modifie", str(tid))
     return _vue(db.get("terminaux", tid))
 
