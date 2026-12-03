@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
-from .. import comptes, db, tarifs
+from .. import comptes, db, modes, tarifs
 from ..anonymisation import nom_client, nom_personnel
 from ..security import DIRECTION, exiger, voit_identites
 from ..serial import iso, s_factures
@@ -280,7 +280,8 @@ def _csv(rapport: dict) -> Response:
 @router.get("/rapports")
 def catalogue(u: dict = Depends(exiger("rapports"))):
     """Rapports accessibles au rôle de l'utilisateur."""
-    return [{"cle": k, "titre": t, "description": d, "periode": p} for k, (t, d, roles, p) in CATALOGUE.items() if u["role"] in roles]
+    return [{"cle": k, "titre": t, "description": d, "periode": p} for k, (t, d, roles, p) in CATALOGUE.items()
+            if u["role"] in roles and (k != "entreprises" or modes.autorise("entreprises"))]
 
 
 @router.get("/rapports/{cle}")
@@ -288,6 +289,8 @@ def rapport(cle: str, du: date | None = None, au: date | None = None, jour: date
     """Calcule un rapport (JSON ou CSV) ; chaque rapport a ses propres rôles autorisés."""
     if cle not in CATALOGUE:
         raise HTTPException(404, "Rapport inconnu.")
+    if cle == "entreprises":
+        modes.exiger_fonction("entreprises")  # comptes sociétés : mode Business
     if u["role"] not in CATALOGUE[cle][2]:
         raise HTTPException(403, "Ce rapport n'est pas accessible à votre rôle.")
     d, a = _periode(du, au)

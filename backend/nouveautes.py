@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 6,
+        "titre": "Modes de fonctionnement, automations WhatsApp et compte sur le téléviseur",
+        "description": "Le super-administrateur choisit le mode de l'hôtel : Basic, PRO (WhatsApp, PawaPay, automations, TV) ou Business (PRO + comptes sociétés, puis véhicules, navette, change). Automations : notifications WhatsApp au responsable sur les événements (réservation, arrivée, départ, paiement, plafond…). À l'arrivée, le client reçoit un code sur WhatsApp : numéro de chambre + code ouvrent son compte (dû, payé, extras) sur le téléviseur, page /tv.",
+        "date": "03/12/2026",
+        "rubrique": "Mode De Fonctionnement",
+    },
+    {
         "lot": 5,
         "titre": "Comptes entreprises, fiche d'enregistrement et rapports",
         "description": "Comptes entreprises (facturation différée, plafond de crédit, balance âgée, relevé et encaissement avec lettrage) ; fiche d'enregistrement (GRC) imprimable avec accompagnants ; rapports journalier, occupation (ADR, RevPAR), revenus et taxes, encaissements, créances, prestations et registre de police, exportables en CSV.",

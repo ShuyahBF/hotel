@@ -1,7 +1,11 @@
 """Lot 5 : comptes entreprise (City Ledger), fiche d'enregistrement (GRC), rapports."""
 from datetime import date, timedelta
 
+from itertools import count
+
 from .conftest import connexion
+
+_NUM = count(10)  # téléphones uniques entre tous les tests (un client est reconnu par son numéro)
 
 
 def _sejour_entreprise(client, h, numero, tarif=20000, ent=None):
@@ -9,7 +13,7 @@ def _sejour_entreprise(client, h, numero, tarif=20000, ent=None):
     ch = client.post("/api/chambres", headers=h, json={"numero": numero, "nom": f"Chambre {numero}", "capacite": 2, "tarif_nuit": tarif,
                                                       "tarif_semaine": tarif * 6, "tarif_mois": tarif * 25}).json()
     cl = client.post("/api/clients", headers=h, json={"nom": f"TEST{numero}", "prenom": "Awa", "nationalite": "Burkinabè", "type_piece": "CNIB",
-                                                      "numero_piece": f"B{numero}", "telephone": f"+226 71 {numero[-1]}{numero[-1]} 5{numero[-1]} 9{numero[-1]}"}).json()
+                                                      "numero_piece": f"B{numero}", "telephone": f"+226 71 {next(_NUM):02d} 55 66"}).json()
     r = client.post("/api/reservations", headers=h, json={"client_id": cl["id"], "chambre_id": ch["id"], "date_arrivee": date.today().isoformat(),
                                                           "nombre": 1, "entreprise_id": ent}).json()
     assert client.post(f"/api/reservations/{r['id']}/arrivee", headers=h).status_code == 200

@@ -58,5 +58,7 @@ def verifier_plafond(entreprise: dict, ajout: int, viewer: dict, forcer: bool = 
         return
     encours = encours_par_entreprise([entreprise["id"]], viewer)[entreprise["id"]][0]
     if encours + ajout > plafond:
+        from . import automations  # import tardif : évite une dépendance circulaire
+        automations.declencher("plafond_depasse", entreprise=entreprise["nom"], encours=encours + ajout, plafond=plafond)
         raise HTTPException(409, f"Plafond de crédit dépassé pour « {entreprise['nom']} » : encours {encours:,} + {ajout:,} > plafond {plafond:,} FCFA. "
                                  "La direction peut forcer.".replace(",", " "))

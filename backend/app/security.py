@@ -64,6 +64,7 @@ PERMS: dict[str, dict[str, list[str]]] = {
     "entreprises": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier", "comptable"],
                     "ecriture": DIRECTION + ["comptable", "receptionniste", "vendeur"]},
     # Rapports : chaque rapport précise lui-même les rôles autorisés (routes/rapports.py)
+    "automations": {"lecture": DIRECTION, "ecriture": DIRECTION},
     "rapports": {"lecture": DIRECTION + ["comptable", "caissier", "receptionniste", "gouvernante"], "ecriture": []},
     "messagerie": {"lecture": TOUS, "ecriture": TOUS},
     "utilisateurs": {"lecture": DIRECTION, "ecriture": ["super_admin", "admin"]},
@@ -79,7 +80,11 @@ def voit_identites(user: dict | None) -> bool:
 
 def droits_de(role: str) -> dict[str, dict[str, bool]]:
     """Droits d'un rôle, envoyés au site pour adapter les menus."""
-    return {m: {"lecture": role in p["lecture"], "ecriture": role in p["ecriture"]} for m, p in PERMS.items()}
+    from . import modes  # import tardif : évite une dépendance circulaire
+    # Un module dont la fonction n'est pas incluse dans le mode de l'hôtel (Basic / PRO / Business) n'apparaît plus dans les menus
+    hors_offre = {m for m, f in modes.MODULE_FONCTION.items() if not modes.autorise(f)}
+    return {m: {"lecture": role in p["lecture"] and m not in hors_offre, "ecriture": role in p["ecriture"] and m not in hors_offre}
+            for m, p in PERMS.items()}
 
 
 # ------------------------------------------------------------------ mots de passe
@@ -143,6 +148,9 @@ def exiger(module: str, ecriture: bool = False):
     def _verif(user: dict = Depends(utilisateur_courant)) -> dict:
         if user["role"] not in PERMS[module][cle]:
             raise HTTPException(403, "Votre rôle n'a pas accès à cette fonction.")
+        from . import modes  # import tardif : évite une dépendance circulaire
+        if module in modes.MODULE_FONCTION:
+            modes.exiger_fonction(modes.MODULE_FONCTION[module])  # fonction hors de l'offre : refusée
         return user
 
     return _verif

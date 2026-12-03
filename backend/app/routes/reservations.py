@@ -4,12 +4,13 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import db, reglages, tarifs
+from .. import automations, db, modes, reglages, tarifs
 from ..anonymisation import nom_client
 from ..db import Cache
 from ..security import exiger, voit_identites
 from ..serial import iso, s_factures, s_paiements, s_reservation, s_reservations, s_services
 from .auth import audit
+from .. import tv
 from .factures import facturer_sejour_entreprise
 from .services import creer_service
 
@@ -206,12 +207,22 @@ def creer(corps: ReservationIn, u: dict = Depends(exiger("reservations", True)))
     if corps.acompte:
         enregistrer_paiement(corps.acompte.montant, corps.acompte.mode, corps.acompte.reference, u, "caisse", r["id"])
     audit(u["id"], "reservation_creee", r["code"])
+    automations.declencher("reservation_creee", **_ctx(r, cl, ch))
     return s_reservation(r, u)
+
+
+def _ctx(r: dict, cl: dict | None = None, ch: dict | None = None) -> dict:
+    """Variables des notifications : code du séjour, code client (jamais le nom), chambre, dates, montant."""
+    cl = cl or db.get("clients", r["client_id"])
+    ch = ch or db.get("chambres", r["chambre_id"])
+    return {"code": r["code"], "client": f"Client {cl['code']}", "chambre": ch["numero"], "arrivee": r["date_arrivee"], "depart": r["date_depart"],
+            "montant": r["montant_total"]}
 
 
 def _verifier_entreprise(eid: int | None) -> None:
     """Une entreprise choisie doit exister et être active."""
     if eid:
+        modes.exiger_fonction("entreprises")  # comptes sociétés : mode Business
         e = db.get("entreprises", eid)
         if not e or not e.get("actif", True):
             raise HTTPException(400, "Entreprise introuvable ou inactive.")
@@ -270,6 +281,7 @@ def annuler(rid: int, corps: MotifIn, u: dict = Depends(exiger("reservations", T
     db.maj("reservations", rid, {"statut": "annulee"})
     r["statut"] = "annulee"
     audit(u["id"], "reservation_annulee", f"{r['code']} — {corps.motif}")
+    automations.declencher("reservation_annulee", **_ctx(r))
     return s_reservation(r, u)
 
 
@@ -307,7 +319,10 @@ def arrivee(rid: int, u: dict = Depends(exiger("reservations", True))):
     db.maj("chambres", ch["id"], {"statut": "occupee"})
     r.update(champs)
     audit(u["id"], "arrivee", r["code"])
-    return s_reservation(r, u)
+    automations.declencher("arrivee", **_ctx(r, c, ch))
+    res = s_reservation(r, u)
+    res["tv"] = tv.preparer_acces(r, c, ch)  # code d'accès au compte sur le téléviseur (envoyé par WhatsApp)
+    return res
 
 
 @router.post("/reservations/{rid}/depart")
@@ -335,6 +350,7 @@ def depart(rid: int, forcer: bool = False, u: dict = Depends(exiger("reservation
         f = facturer_sejour_entreprise(r, u)
         audit(u["id"], "facture_entreprise", f["numero"])
     res = s_reservation(r, u)
+    automations.declencher("depart", **{**_ctx(r), "solde": res["solde"]})
     res["services_crees"] = s_services(creees, u)
     return res
 

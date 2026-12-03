@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 import lot
-from .. import db, reglages, security
+from .. import db, modes, reglages, security
 from ..security import ROLES, droits_de, utilisateur_courant
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -33,7 +33,7 @@ def profil(u: dict) -> dict:
         "id": u["id"], "nom": u["nom"], "prenom": u.get("prenom", ""), "email": u["email"], "role": u["role"],
         "role_libelle": ROLES.get(u["role"], u["role"]), "poste": u.get("poste", ""),
         "droits": droits_de(u["role"]), "voit_identites": security.voit_identites(u),
-        "hotel": reglages.lire("hotel_nom"), "devise": reglages.lire("devise"),
+        "hotel": reglages.lire("hotel_nom"), "devise": reglages.lire("devise"), "mode": modes.mode(),
     }
 
 
