@@ -6,10 +6,10 @@ et, sur les pages d'administration, « Version X · Lot N · commit · déployé
 """
 
 # Numéro de lot (incrémenté à chaque déploiement)
-LOT = 26
+LOT = 27
 # Libellé court du lot
-LOT_LIBELLE = "Retrait des cartes NFC depuis le terminal"
+LOT_LIBELLE = "Lecture des SMS de paiement comme auRor"
 # Version = compteur de déploiements « 1.N »
 VERSION = f"1.{LOT}"
 # Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)
-DEPLOYE_LE = "04/12/2026 08:00"
+DEPLOYE_LE = "04/12/2026 10:00"

@@ -7,7 +7,7 @@ from app.sms_paiement import analyser, suggerer
 
 def test_analyse_sms():
     a = analyser("OrangeMoney", "Vous avez recu 15 000 FCFA de 70123456. Trans ID: MP2612031234AB. Solde: 20 000 FCFA")
-    assert a == {"montant": 15000, "mode": "orange_money", "reference": "MP2612031234AB", "tel": "70123456"}
+    assert a == {"montant": 15000, "mode": "orange_money", "reference": "MP2612031234AB", "tel": "70123456", "solde": 20000}
     assert analyser("Wave", "Paiement recu: 5.000 F de +226 76 11 22 33")["mode"] == "wave"
     # Argent sorti, SMS promo ou sans montant : jamais gardés
     assert analyser("OrangeMoney", "Vous avez envoye 10 000 FCFA a 70123456") is None
@@ -60,3 +60,18 @@ def test_rejet(client, super_h):
     a = [x for x in client.get("/api/sms-paiements", headers=super_h).json()["sms"] if x["reference"] == ref][0]
     assert client.post(f"/api/sms-paiements/{a['id']}/rejeter", headers=super_h).status_code == 200
     assert client.post(f"/api/sms-paiements/{a['id']}/rejeter", headers=super_h).status_code == 409
+
+
+def test_analyse_comme_auror():
+    """Montant hors solde, solde lu, numéro Orange, promotions écartées (règles reprises d'auRor)."""
+    a = analyser("OrangeMoney", "Solde: 20 000 FCFA. Vous avez recu 5 000 FCFA de 70123456")
+    assert a["montant"] == 5000 and a["solde"] == 20000 and a["tel"] == "70123456"
+    b = analyser("Orange", "Vous avez recu un transfert de 2,150.00 FCFA de 54144722. Votre nouveau solde est 8,300.00 FCFA. MP261113.1339.A12345")
+    assert b["montant"] == 2150 and b["solde"] == 8300 and b["reference"] == "MP261113.1339.A12345"
+    assert analyser("Orange", "Vous avez recu un bonus de 500 FCFA. Profitez de l'offre, composez *144# valable jusqu au 31 dec, 20%") is None
+    assert analyser("Moov", "Versement de 10 000 FCFA effectue sur votre compte")["montant"] == 10000
+
+
+def test_liste_recapitulatif(client, super_h):
+    r = client.get("/api/sms-paiements?statut=tous", headers=super_h).json()
+    assert set(r["compteurs"]) == {"a_verifier", "confirme", "rejete", "ignore"} and isinstance(r["operateurs"], list)
