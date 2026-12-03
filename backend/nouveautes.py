@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 8,
+        "titre": "Modules Business : véhicules, navette aéroport et change",
+        "description": "Location de véhicules (parc, réservation sans chevauchement, départ, retour avec kilométrage et supplément) ; navette aéroport (planning des courses, chauffeur, vol, tarif, confirmation et suivi) ; opérations de change (taux d'achat et de vente par devise, pièce d'identité au-delà du seuil, résumé du jour et marge). Les locations et navettes terminées rattachées à un séjour sont facturées avec le séjour. Réservés au mode Business.",
+        "date": "03/12/2026",
+        "rubrique": "Mode Business",
+    },
+    {
         "lot": 7,
         "titre": "WhatsApp via Liluvine, fiche de police, enquêtes de satisfaction et menu du jour",
         "description": "WhatsApp passe par la transmission universelle Liluvine de SAWALI (messages signés, réponses et accusés reçus en retour ; ligne privée Meta configurable plus tard). Fiche de police officielle préremplie avec scan ou photo de la CNIB (stockage privé, réservé aux rôles autorisés). Pendant ou en fin de séjour, le client reçoit un lien pour noter l'hôtel, le personnel et les services ; alerte au responsable en cas d'avis négatif. Menu du jour publié sur une page publique /menu et diffusable aux clients en séjour.",

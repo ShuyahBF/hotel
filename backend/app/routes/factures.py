@@ -62,6 +62,12 @@ def lignes_reservation(r: dict, inclure_services: bool) -> tuple[list[dict], lis
                             [("_id", db.ASC)])
         for s in services:
             lignes.append(ligne_service(s, ch))
+        # Lot 8 : locations de véhicules et navettes terminées rattachées au séjour (mode Business)
+        for loc in db.liste("locations", {"reservation_id": r["id"], "statut": "terminee", "montant": {"$gt": 0}, "facture_id": None}):
+            lignes.append({"libelle": f"Location de véhicule du {date.fromisoformat(loc['date_debut']):%d/%m/%Y} au {date.fromisoformat(loc['date_fin']):%d/%m/%Y}",
+                           "quantite": 1, "pu": loc["montant"], "location_id": loc["id"]})
+        for nv in db.liste("navettes", {"reservation_id": r["id"], "statut": "terminee", "tarif": {"$gt": 0}, "facture_id": None}):
+            lignes.append({"libelle": f"Navette aéroport ({nv['jour'][8:]}/{nv['jour'][5:7]})", "quantite": 1, "pu": nv["tarif"], "navette_id": nv["id"]})
     return lignes, services
 
 
@@ -173,6 +179,12 @@ def _creer(corps: FactureIn, u: dict, forcer_plafond: bool = False) -> dict:
     # Les prestations facturées sont rattachées à cette facture
     for s in services:
         db.maj("services", s["id"], {"facture_id": f["id"]})
+    # Locations et navettes facturées : rattachées à la facture pour ne jamais être facturées deux fois
+    for l in lignes:
+        if l.get("location_id"):
+            db.maj("locations", l["location_id"], {"facture_id": f["id"]})
+        if l.get("navette_id"):
+            db.maj("navettes", l["navette_id"], {"facture_id": f["id"]})
     if corps.type == "facture":
         _rattacher_acomptes(f)
         recalculer_statut(f)
