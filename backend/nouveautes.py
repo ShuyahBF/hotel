@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 25,
+        "titre": "Imputation sur la chambre depuis le terminal",
+        "description": "Le terminal de caisse peut imputer une commande de restauration (sur place, à emporter, room service) ou un dépôt de pressing sur la chambre d'un client en séjour : liste des séjours en cours, ticket avec la chambre et une ligne de signature. Rien à régler à la caisse ; le montant rejoint la facture du séjour.",
+        "date": "04/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 24,
         "titre": "Fin des pages blanches après un déploiement",
         "description": "Un onglet resté ouvert pendant une mise à jour pouvait afficher une page blanche en ouvrant un module (Paramètres, Entreprises…). Le site se recharge maintenant tout seul une fois ; si la page ne peut toujours pas s'afficher, un message avec « Actualiser » remplace la page blanche et le menu reste utilisable.",
