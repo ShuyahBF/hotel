@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   BarChart3, BedDouble, Bell, Building2, CalendarCheck, ClipboardCheck, CreditCard, Globe, LayoutDashboard, LogIn, LogOut, Menu, MessageCircle, Receipt, Settings,
-  ShieldCheck, Sparkles, Star, UtensilsCrossed, Car, Plane, Banknote, ChefHat, Shirt, Presentation, Phone, CalendarRange, UserCircle, Users, UsersRound, X, Clock3,
+  ShieldCheck, Sparkles, Star, UtensilsCrossed, Car, Plane, Banknote, ChefHat, Shirt, Presentation, Phone, CalendarRange, Tablet, UserCircle, Users, UsersRound, X, Clock3,
 } from "lucide-react";
 import { toast } from "sonner";
 import { get, post } from "../lib/api";
@@ -39,6 +39,7 @@ const MENU = [
   { to: "/portail/salles", libelle: "Salles De Conférence", icone: Presentation, module: "conferences" },
   { to: "/portail/telephonie", libelle: "Téléphone Et Communications", icone: Phone, module: "telephonie" },
   { to: "/portail/tarifs-saisonniers", libelle: "Tarifs Saisonniers", icone: CalendarRange, module: "saisonnier" },
+  { to: "/portail/terminaux", libelle: "Terminaux", icone: Tablet, module: "terminaux" },
   { to: "/portail/satisfaction", libelle: "Satisfaction", icone: Star, module: "satisfaction" },
   { to: "/portail/menu-du-jour", libelle: "Menu du jour", icone: UtensilsCrossed, module: "menu" },
   { to: "/portail/rapports", libelle: "Rapports", icone: BarChart3, module: "rapports" },
