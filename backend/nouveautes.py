@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 12,
+        "titre": "Salles de conférence selon superficies et commodités",
+        "description": "Chaque salle a sa superficie, ses commodités incluses (vidéoprojecteur, sono, visioconférence, climatisation…), ses options payantes et ses tarifs (heure, demi-journée, journée). La capacité par disposition (théâtre, classe, U, banquet, cocktail) se déduit de la superficie et peut être corrigée. La recherche classe les salles libres selon les participants, la disposition et les commodités demandées, et explique pourquoi une salle est écartée. Réservations en option puis confirmées, sans chevauchement, planning par semaine, proforma et facture (location, options, restauration) à l'entreprise ou au client.",
+        "date": "03/12/2026",
+        "rubrique": "Salles De Conférence",
+    },
+    {
         "lot": 11,
         "titre": "Blanchisserie et pressing (multi-pressings)",
         "description": "Plusieurs pressings dans un même compte : chaque pressing a son code, ses tarifs et ses tickets numérotés (ex. PA-000123) ; un agent rattaché à un pressing ne voit que lui. Dépôt de linge pour un client de l'hôtel (imputé sur la chambre, ajouté à la facture du séjour) ou un client de passage (acompte, solde réglé avant la remise), urgence +50 %, date prévue, retards signalés, client prévenu par WhatsApp quand le linge est prêt, résumé du jour. Même API pour le site et l'application Android (jeton, rejeu hors connexion sans doublon). Nouveau rôle : agent de pressing.",

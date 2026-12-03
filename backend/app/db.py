@@ -239,6 +239,8 @@ INDEX = {
     "pressings": [("code", True)],
     "tarifs_pressing": [("pressing_id", False)],
     "tickets_pressing": [("numero", True), ("pressing_id", False), ("statut", False), ("jour", False), ("reservation_id", False), ("is_test", False)],
+    "salles": [("nom", True)],
+    "reservations_salles": [("salle_id", False), ("date", False), ("statut", False), ("client_id", False), ("is_test", False)],
     "enquetes": [("jeton", True), ("reservation_id", False)],
     "menus": [("date", True)],
     "entreprises": [("code", True), ("nom", False), ("is_test", False)],
