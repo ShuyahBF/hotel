@@ -44,7 +44,7 @@ def ligne_service(s: dict, chambre: dict | None = None) -> dict:
 
 
 def lignes_reservation(r: dict, inclure_services: bool) -> tuple[list[dict], list[dict]]:
-    """Lignes d'une facture de séjour : hébergement, taxe de séjour, prestations terminées non encore facturées.
+    """Lignes d'une facture de séjour : hébergement et prestations terminées non encore facturées (les taxes sont COMPRISES dans les prix).
     Retourne (lignes, prestations concernées) ; `r` est le document de la réservation."""
     ch = db.get("chambres", r["chambre_id"])
     arrivee, depart = date.fromisoformat(r["date_arrivee"]), date.fromisoformat(r["date_depart"])
@@ -55,10 +55,6 @@ def lignes_reservation(r: dict, inclure_services: bool) -> tuple[list[dict], lis
         lignes = [{"libelle": detail, "quantite": k, "pu": r["montant_total"] // k}]
     else:
         lignes = [{"libelle": detail, "quantite": 1, "pu": r["montant_total"]}]
-    taxe = int(reglages.lire("taxe_sejour") or 0)
-    if taxe > 0:
-        nuits = tarifs.nb_nuits(arrivee, depart)
-        lignes.append({"libelle": "Taxe de séjour (par personne et par nuit)", "quantite": nuits * r["nb_adultes"], "pu": taxe})
     services: list[dict] = []
     if inclure_services:
         services = db.liste("services", {"reservation_id": r["id"], "statut": "termine", "montant": {"$gt": 0}, "facture_id": None},
@@ -123,7 +119,8 @@ def detail(fid: int, u: dict = Depends(exiger("factures"))):
     """Facture complète (lignes, paiements) prête pour l'impression."""
     f = _facture(fid)
     d = s_facture(f, u, detail=True)
-    d["hotel"] = {k: reglages.lire(k) for k in ("hotel_nom", "hotel_adresse", "hotel_telephone", "hotel_email", "devise")}
+    d["hotel"] = {k: reglages.lire(k) for k in ("hotel_nom", "hotel_adresse", "hotel_telephone", "hotel_email", "devise", "hotel_ifu", "hotel_rccm", "facture_pied")}
+    d["format_impression"] = reglages.lire("impression_format")
     return d
 
 
@@ -133,6 +130,7 @@ def creer(corps: FactureIn, u: dict = Depends(exiger("factures", True))):
     if corps.type not in ("proforma", "facture"):
         raise HTTPException(400, "Type : proforma ou facture.")
     tva = int(reglages.lire("tva_taux") or 18)
+    nuits = personnes = 0  # servent aux taxes par nuit et par personne
     services: list[dict] = []
     lignes = [l.model_dump() for l in corps.lignes]
     r = db.get("reservations", corps.reservation_id) if corps.reservation_id else None
@@ -142,6 +140,8 @@ def creer(corps: FactureIn, u: dict = Depends(exiger("factures", True))):
         if not lignes:
             lignes, services = lignes_reservation(r, corps.inclure_services)
         client_id = r["client_id"]
+        nuits = tarifs.nb_nuits(date.fromisoformat(r["date_arrivee"]), date.fromisoformat(r["date_depart"]))
+        personnes = r["nb_adultes"]
     else:
         client_id = corps.client_id
         if not client_id or not db.get("clients", client_id):
@@ -152,6 +152,8 @@ def creer(corps: FactureIn, u: dict = Depends(exiger("factures", True))):
         "numero": tarifs.numero_facture(corps.type), "type": corps.type,
         "statut": "proforma" if corps.type == "proforma" else "emise", "reservation_id": r["id"] if r else None,
         "client_id": client_id, "date_emission": db.aujourdhui(), "lignes": lignes, "remise": corps.remise, "tva_taux": tva,
+        # Instantané des taxes au moment de la facture : un changement de taux plus tard ne modifie pas les factures déjà établies
+        "taxes": reglages.taxes_actives(), "nuits": nuits, "personnes": personnes,
         "notes": corps.notes, "emis_par_id": u["id"], "cree_le": db.maintenant(), "is_test": False})
     # Les prestations facturées sont rattachées à cette facture
     for s in services:

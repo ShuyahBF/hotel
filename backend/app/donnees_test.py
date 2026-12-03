@@ -149,8 +149,12 @@ def _ligne_service(s: dict, chambre: dict) -> dict:
     return {"libelle": lib, "quantite": 1, "pu": s["montant"], "service_id": s.get("id")}
 
 
+TAXES_EXEMPLE = [{"code": "tva", "nom": "TVA", "type": "pourcentage", "valeur": 18, "actif": True},
+                 {"code": "tdt", "nom": "Taxe de développement touristique", "type": "par_nuit_personne", "valeur": 500, "actif": True}]
+
+
 def _lignes_hebergement(res: dict, ch: dict, taxe: int) -> list[dict]:
-    """Lignes d'hébergement d'une facture de séjour : hébergement + taxe de séjour (si elle est appliquée)."""
+    """Lignes d'hébergement d'une facture de séjour (les taxes sont comprises dans les prix)."""
     k = tarifs.nb_periodes(res["type_sejour"], res["date_arrivee"], res["date_depart"])
     unite = {"nuit": "nuit(s)", "semaine": "semaine(s)", "mois": "mois"}[res["type_sejour"]]
     detail = (f"Hébergement {ch['nom']} (n° {ch['numero']}) — {k} {unite}, du {res['date_arrivee']:%d/%m/%Y} "
@@ -159,9 +163,6 @@ def _lignes_hebergement(res: dict, ch: dict, taxe: int) -> list[dict]:
         lignes = [{"libelle": detail, "quantite": k, "pu": res["montant_total"] // k}]
     else:
         lignes = [{"libelle": detail, "quantite": 1, "pu": res["montant_total"]}]
-    if taxe > 0:
-        nuits = tarifs.nb_nuits(res["date_arrivee"], res["date_depart"])
-        lignes.append({"libelle": "Taxe de séjour (par personne et par nuit)", "quantite": nuits * res["nb_adultes"], "pu": taxe})
     return lignes
 
 
@@ -468,6 +469,8 @@ def generer(mot_de_passe: str, auteur: dict | None = None) -> dict:
         lignes = f["base"] + [_ligne_service(s, res["_ch"]) for s in f["services"]]
         docs_fac.append({"numero": f["numero"], "type": f["type"], "statut": f["statut"], "reservation_id": res["id"],
                          "client_id": res["client_id"], "date_emission": f["date"].isoformat(), "lignes": lignes, "remise": 0, "tva_taux": 18,
+                         # Taxes d'exemple (données de test) : TVA 18 % et taxe de développement touristique de 500 FCFA par nuit et par personne
+                         "taxes": TAXES_EXEMPLE, "nuits": (res["date_depart"] - res["date_arrivee"]).days, "personnes": res["nb_adultes"],
                          "total_ttc": tarifs.total_facture(lignes, 0, 18)["total_ttc"], "notes": "", "emis_par_id": f["emis_par_id"],
                          "cree_le": f["cree_le"], "is_test": True})
         lots_fac.append(lot)
