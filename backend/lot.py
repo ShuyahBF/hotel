@@ -6,10 +6,10 @@ et, sur les pages d'administration, « Version X · Lot N · commit · déployé
 """
 
 # Numéro de lot (incrémenté à chaque déploiement)
-LOT = 28
+LOT = 29
 # Libellé court du lot
-LOT_LIBELLE = "Lecture des notifications de paiement"
+LOT_LIBELLE = "Clôture de caisse et connexions OTP / clé d'accès"
 # Version = compteur de déploiements « 1.N »
 VERSION = f"1.{LOT}"
 # Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)
-DEPLOYE_LE = "04/12/2026 12:00"
+DEPLOYE_LE = "04/12/2026 18:00"

@@ -9,3 +9,4 @@ python-multipart>=0.0.9
 # Tests (base MongoDB simulée en mémoire)
 pytest>=8
 mongomock>=4.1
+cryptography>=42
