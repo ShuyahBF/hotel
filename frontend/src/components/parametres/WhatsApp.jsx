@@ -1,14 +1,14 @@
 // Rubrique « WhatsApp » des Paramètres : état de la connexion, adresse du webhook, modèles approuvés par Meta, guide de mise en route.
 // Aucun secret n'est jamais affiché ni demandé ici : jeton, numéro et clés se saisissent dans Render.
 import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Copy, ExternalLink, LayoutTemplate, MessageCircle, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, LayoutTemplate, MessageCircle, Save, Tv, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { get } from "../../lib/api";
+import { get, put } from "../../lib/api";
 import { avecAvis, erreur } from "../../lib/avis";
-import { BoutonActualiser } from "../Boutons";
+import { BoutonActualiser, BoutonPrincipal } from "../Boutons";
 import Chargement from "../Chargement";
 import DataTable from "../DataTable";
-import { Section } from "../Champs";
+import { Champ, Entree, Grille, Section } from "../Champs";
 
 // Copie un texte dans le presse-papiers avec toast « en cours » puis résultat
 export const copier = async (texte, libelle) => {
@@ -39,6 +39,27 @@ const ETAPES = [
   "Dans le gestionnaire de modèles de messages de Meta, créez vos modèles (confirmation, rappel d'arrivée…) et attendez leur approbation : ils apparaissent alors dans la liste ci-dessus.",
   "Testez : écrivez au numéro WhatsApp depuis un téléphone ; la conversation apparaît dans le Centre de Messagerie avec la fenêtre de 24 h ouverte.",
 ];
+
+// Bloc « Code TV de la chambre » : modèle Meta qui porte le code d'accès envoyé à l'arrivée (facultatif : sans modèle, texte libre)
+function CodeTv() {
+  const [v, setV] = useState(null);
+  const [sale, setSale] = useState(false);
+  useEffect(() => { get("/parametres").then((p) => setV({ tv_modele_wa: p.tv_modele_wa || "", tv_modele_langue: p.tv_modele_langue || "fr" })).catch(erreur); }, []);
+  if (!v) return null;
+  const maj = (k, x) => { setV({ ...v, [k]: x }); setSale(true); };
+  const enregistrer = () => avecAvis("Enregistrement du modèle TV en cours…", () => put("/parametres", v), "Modèle du code TV enregistré.").then(() => setSale(false)).catch(() => {});
+  return (
+    <Section titre="Code TV de la chambre" icone={Tv} couleur="cyan">
+      <p className="mb-2 text-sm text-slate-600">À l'arrivée, le client reçoit sur WhatsApp un code qui, avec son numéro de chambre, ouvre son compte sur le téléviseur (page /tv).</p>
+      <Grille>
+        <Champ label="Modèle Meta du code (facultatif)" aide="Variables du modèle, dans l'ordre : {{1}} numéro de chambre, {{2}} code, {{3}} adresse de la page TV. Vide = message libre (valable seulement dans la fenêtre de 24 h).">
+          <Entree icone={Tv} value={v.tv_modele_wa} onChange={(e) => maj("tv_modele_wa", e.target.value)} placeholder="code_tv_chambre" /></Champ>
+        <Champ label="Langue du modèle"><Entree value={v.tv_modele_langue} onChange={(e) => maj("tv_modele_langue", e.target.value)} placeholder="fr" /></Champ>
+      </Grille>
+      <div className="mt-3 flex items-center gap-3"><BoutonPrincipal icone={Save} disabled={!sale} onClick={enregistrer}>Enregistrer</BoutonPrincipal>{sale && <span className="text-xs font-medium text-amber-700">Modifié, non enregistré</span>}</div>
+    </Section>
+  );
+}
 
 export default function WhatsApp() {
   const [etat, setEtat] = useState(null);
@@ -72,6 +93,7 @@ export default function WhatsApp() {
         {modeles.length === 0 ? <p className="text-sm text-slate-600">Aucun modèle approuvé disponible (WhatsApp non configuré ou modèles en attente d'approbation).</p>
           : <DataTable colonnes={COLONNES} lignes={modeles.map((m) => ({ ...m, id: `${m.nom}|${m.langue}` }))} />}
       </Section>
+      <CodeTv />
       <Section titre="Mise en route en 6 étapes" icone={CheckCircle2} couleur="orange">
         <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-700">{ETAPES.map((e) => <li key={e}>{e}</li>)}</ol>
         <p className="mt-2 text-xs text-slate-500">Les jetons et clés ne sont jamais saisis ni affichés dans ce site : ils restent dans les variables d'environnement de Render.</p>

@@ -10,6 +10,7 @@ import { BoutonPrincipal } from "../Boutons";
 import EncaisserModal from "../paiements/EncaisserModal";
 import Confirmer from "../paiements/Confirmer";
 import FicheEnregistrement from "./FicheEnregistrement";
+import EncartCodeTv from "./EncartCodeTv";
 import { get, post, put } from "../../lib/api";
 import { avecAvis } from "../../lib/avis";
 import { fcfa } from "../../lib/format";
@@ -54,10 +55,13 @@ export function useFlux(apres) {
   const [resultat, setResultat] = useState(null);
   const [grc, setGrc] = useState(null);       // réservation dont la fiche d'enregistrement est proposée après l'arrivée
 
+  const [codeTv, setCodeTv] = useState(null);  // résultat du code TV généré à l'arrivée : {tv, chambre}
+
   const arrivee = async (r) => {
     try {
-      await avecAvis("Enregistrement de l'arrivée en cours…", () => post(`/reservations/${r.id}/arrivee`), `Arrivée enregistrée (${r.code}).`);
+      const res = await avecAvis("Enregistrement de l'arrivée en cours…", () => post(`/reservations/${r.id}/arrivee`), `Arrivée enregistrée (${r.code}).`);
       setFiche(null); apres?.();
+      if (res?.tv?.actif) setCodeTv({ tv: res.tv, chambre: res.chambre_numero }); // code TV : confirmation d'envoi ou code à communiquer
       if (direction) setGrc(r); // la fiche contient des données personnelles : proposée à la direction seulement
     } catch (e) { if (e.statut === 409 && /fiche/i.test(e.message)) setFiche(r); }
   };
@@ -70,6 +74,7 @@ export function useFlux(apres) {
 
   const element = (
     <>
+      {codeTv && <EncartCodeTv tv={codeTv.tv} chambre={codeTv.chambre} onFermer={() => setCodeTv(null)} />}
       {fiche && <FicheRapide clientId={fiche.client_id} onFermer={() => setFiche(null)} onFait={() => arrivee(fiche)} />}
       {solde && !encaisse && !forcer && (
         <Modal titre="Solde à régler avant le départ" sousTitre={`${solde.code} · ${solde.client}`} icone={Wallet} couleur="orange" onFermer={() => setSolde(null)}
