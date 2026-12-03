@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 11,
+        "titre": "Blanchisserie et pressing (multi-pressings)",
+        "description": "Plusieurs pressings dans un même compte : chaque pressing a son code, ses tarifs et ses tickets numérotés (ex. PA-000123) ; un agent rattaché à un pressing ne voit que lui. Dépôt de linge pour un client de l'hôtel (imputé sur la chambre, ajouté à la facture du séjour) ou un client de passage (acompte, solde réglé avant la remise), urgence +50 %, date prévue, retards signalés, client prévenu par WhatsApp quand le linge est prêt, résumé du jour. Même API pour le site et l'application Android (jeton, rejeu hors connexion sans doublon). Nouveau rôle : agent de pressing.",
+        "date": "03/12/2026",
+        "rubrique": "Blanchisserie",
+    },
+    {
         "lot": 10,
         "titre": "Restauration et room service",
         "description": "Carte du restaurant (plats par catégorie, disponibilité), commandes en room service, sur place ou à emporter suivies de la cuisine au service (nouvelle, en préparation, prête, servie), écran Cuisine qui se rafraîchit seul, imputation sur la chambre (la commande servie s'ajoute à la facture du séjour, une seule fois) ou paiement immédiat, résumé des ventes du jour. Nouveaux rôles : cuisinier et serveur. Module « restauration » accordé par souscription.",
