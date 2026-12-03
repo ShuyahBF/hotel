@@ -68,6 +68,10 @@ def lignes_reservation(r: dict, inclure_services: bool) -> tuple[list[dict], lis
                            "quantite": 1, "pu": loc["montant"], "location_id": loc["id"]})
         for nv in db.liste("navettes", {"reservation_id": r["id"], "statut": "terminee", "tarif": {"$gt": 0}, "facture_id": None}):
             lignes.append({"libelle": f"Navette aéroport ({nv['jour'][8:]}/{nv['jour'][5:7]})", "quantite": 1, "pu": nv["tarif"], "navette_id": nv["id"]})
+        # Lot 10 : commandes de restauration servies, imputées sur la chambre et non encore facturées
+        for cmd in db.liste("commandes_resto", {"reservation_id": r["id"], "statut": "servie", "mode_paiement": "chambre", "facture_id": None}):
+            detail = ", ".join(f"{l['quantite']} × {l['nom']}" for l in cmd["lignes"])
+            lignes.append({"libelle": f"Restauration n° {cmd['numero']} ({cmd['jour'][8:]}/{cmd['jour'][5:7]}) : {detail}"[:200], "quantite": 1, "pu": cmd["montant"], "commande_id": cmd["id"]})
     return lignes, services
 
 
@@ -185,6 +189,8 @@ def _creer(corps: FactureIn, u: dict, forcer_plafond: bool = False) -> dict:
             db.maj("locations", l["location_id"], {"facture_id": f["id"]})
         if l.get("navette_id"):
             db.maj("navettes", l["navette_id"], {"facture_id": f["id"]})
+        if l.get("commande_id"):
+            db.maj("commandes_resto", l["commande_id"], {"facture_id": f["id"]})
     if corps.type == "facture":
         _rattacher_acomptes(f)
         recalculer_statut(f)

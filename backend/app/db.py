@@ -234,6 +234,8 @@ INDEX = {
     "taux_change": [("devise", False)],
     "operations_change": [("jour", False), ("devise", False), ("is_test", False)],
     "idempotence": [("cree_le", False)],
+    "plats_carte": [("categorie", False), ("is_test", False)],
+    "commandes_resto": [("numero", True), ("statut", False), ("jour", False), ("reservation_id", False), ("is_test", False)],
     "enquetes": [("jeton", True), ("reservation_id", False)],
     "menus": [("date", True)],
     "entreprises": [("code", True), ("nom", False), ("is_test", False)],
