@@ -23,6 +23,7 @@ class SmsIn(BaseModel):
     expediteur: str = Field(max_length=40)
     texte: str = Field(max_length=600)
     recu_le: datetime
+    source: str = Field("sms", max_length=20)        # « sms » ou « notification » (lecture application fermée)
 
 
 class LotIn(BaseModel):
@@ -64,10 +65,15 @@ def recevoir(corps: LotIn, u: dict = Depends(exiger("paiements", True))):
             ignores += 1
             continue
         h = _empreinte(s)
+        quand = _naif(s.recu_le)
         if db.un("sms_paiements", {"empreinte": h}):
             doublons += 1
             continue
-        db.inserer("sms_paiements", {"empreinte": h, "expediteur": s.expediteur, "texte": s.texte, "recu_le": _naif(s.recu_le), **a,
+        # Une notification qui double un SMS déjà reçu (même montant et même opérateur, à 2 minutes près) n'est gardée qu'une fois, comme dans auRor
+        if db.un("sms_paiements", {"montant": a["montant"], "mode": a["mode"], "recu_le": {"$gte": quand - timedelta(minutes=2), "$lte": quand + timedelta(minutes=2)}}):
+            doublons += 1
+            continue
+        db.inserer("sms_paiements", {"empreinte": h, "expediteur": s.expediteur, "texte": s.texte, "recu_le": quand, "source": s.source, **a,
                                      "statut": "a_verifier", "facture_id": None, "paiement_id": None, "recu_serveur_le": maintenant, "envoye_par_id": u["id"]})
         gardes += 1
     return {"gardes": gardes, "doublons": doublons, "ignores": ignores}
