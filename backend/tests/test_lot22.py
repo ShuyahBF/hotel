@@ -48,3 +48,11 @@ def test_sejours_en_cours(client, super_h):
     r = client.get("/api/sejours-en-cours", headers=super_h)
     assert r.status_code == 200 and isinstance(r.json(), list)
     assert client.get("/api/sejours-en-cours").status_code in (401, 403)
+
+
+def test_retrait_carte_personnel(client, super_h):
+    a = _agent(client, super_h)
+    uid = uuid.uuid4().hex[:14].upper()
+    client.put(f"/api/nfc-personnel/{uid}", headers=super_h, json={"utilisateur_id": a["id"]})
+    assert client.delete(f"/api/nfc/{uid}", headers=super_h).status_code == 200      # super-admin : autorisé
+    assert client.delete(f"/api/nfc/{uid}", headers=super_h).status_code == 404
