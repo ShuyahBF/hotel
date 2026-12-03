@@ -1,7 +1,7 @@
 // Terminaux de caisse Android (lot 17) : enregistrement, code d'activation (affiché UNE seule fois), configuration à distance, désactivation.
 import React, { useCallback, useEffect, useState } from "react";
-import { Tablet, Pencil, Plus, Save, Trash2, KeyRound, Power, PowerOff, Copy, ShieldAlert, Info } from "lucide-react";
-import { get, post, put, del } from "../../lib/api";
+import { Download, FileDown, Tablet, Pencil, Plus, Save, Trash2, KeyRound, Power, PowerOff, Copy, ShieldAlert, Info } from "lucide-react";
+import { get, post, put, del, telecharger } from "../../lib/api";
 import { avecAvis, erreur, succes } from "../../lib/avis";
 import { useAuth } from "../../lib/auth";
 import { dateHeureFr } from "../../lib/format";
@@ -34,10 +34,12 @@ export default function Terminaux() {
   const [idEdit, setIdEdit] = useState(null);
   const [enCours, setEnCours] = useState(false);
   const [code, setCode] = useState(null); // { nom, code }
+  const [depots, setDepots] = useState([]);   // fichiers .apk déposés par les terminaux (analyse du matériel)
 
   // Charge la liste des terminaux ; renvoie leur nombre (pour le toast de l'actualisation)
   const charger = useCallback(async () => {
     const r = await get("/terminaux");
+    get("/terminaux-depots").then(setDepots).catch(() => {});
     setDonnees(r);
     return (r.terminaux || []).length;
   }, []);
@@ -124,6 +126,24 @@ export default function Terminaux() {
       </div>
 
       <DataTable colonnes={colonnes} lignes={donnees?.terminaux || []} vide={donnees ? "Aucun terminal enregistré." : "Chargement…"} onLigne={ecriture ? ouvrir : undefined} />
+
+      {depots.length > 0 && (
+        <div className="mt-6">
+          <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-nuit"><FileDown className="h-4 w-4" />Fichiers déposés par les terminaux</h3>
+          <DataTable colonnes={[
+            { cle: "nom", titre: "Fichier" },
+            { cle: "terminal", titre: "Terminal" },
+            { cle: "taille", titre: "Taille", type: "nombre", rendu: (d) => `${(d.taille / 1048576).toFixed(2)} Mo` },
+            { cle: "cree_le", titre: "Déposé le", type: "date", valeur: (d) => d.cree_le, rendu: (d) => dateHeureFr(d.cree_le) },
+            { cle: "actions", titre: "Actions", actions: true, rendu: (d) => (
+              <span className="inline-flex gap-1">
+                <BoutonIcone icone={Download} couleur="bleu" titre="Télécharger" onClick={() => avecAvis("Téléchargement en cours…", () => telecharger(`/terminaux-depots/${d.id}`, d.nom), "Fichier téléchargé.").catch(() => {})} />
+                {ecriture && <BoutonIcone icone={Trash2} couleur="rouge" titre="Supprimer" onClick={() => { if (window.confirm(`Supprimer « ${d.nom} » ?`)) avecAvis("Suppression en cours…", () => del(`/terminaux-depots/${d.id}`), "Fichier supprimé.").then(charger).catch(() => {}); }} />}
+              </span>
+            ) },
+          ]} lignes={depots} vide="Aucun fichier." />
+        </div>
+      )}
 
       {form && (
         <Modal titre={idEdit ? "Modifier le terminal" : "Nouveau terminal"} sousTitre="Terminaux de caisse" icone={Tablet} couleur="cyan" taille="xl" onFermer={() => setForm(null)} modifie

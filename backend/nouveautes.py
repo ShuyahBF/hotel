@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 21,
+        "titre": "Fichiers déposés par les terminaux",
+        "description": "Un terminal activé peut déposer un fichier .apk (outils du constructeur, pour adapter l'application au matériel). La direction les télécharge ou les supprime depuis l'écran Terminaux, section « Fichiers déposés ».",
+        "date": "03/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 20,
         "titre": "Cartes NFC",
         "description": "Au terminal de caisse, on passe une carte NFC du client : le terminal retrouve son compte et ouvre sa facture à payer. Une carte inconnue s'associe en saisissant le code client (seul un hachage de l'identifiant de la carte est gardé). Retrait d'une carte perdue possible.",
