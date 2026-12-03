@@ -6,9 +6,9 @@ et, sur les pages d'administration, « Version X · Lot N · commit · déployé
 """
 
 # Numéro de lot (incrémenté à chaque déploiement)
-LOT = 7
+LOT = 8
 # Libellé court du lot
-LOT_LIBELLE = "WhatsApp via Liluvine (SAWALI), fiche de police et scan CNIB, enquêtes de satisfaction, menu du jour"
+LOT_LIBELLE = "Modules Business : location de véhicules, navette aéroport, opérations de change"
 # Version = compteur de déploiements « 1.N »
 VERSION = f"1.{LOT}"
 # Date et heure du déploiement (heure du serveur, format JJ/MM/AAAA HH:MM)

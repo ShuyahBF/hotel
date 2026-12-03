@@ -63,6 +63,10 @@ PERMS: dict[str, dict[str, list[str]]] = {
     # Comptes entreprise (City Ledger) : facturation différée ; l'encaissement est réservé à la direction, la caisse et la comptabilité (contrôlé dans la route)
     "entreprises": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier", "comptable"],
                     "ecriture": DIRECTION + ["comptable", "receptionniste", "vendeur"]},
+    # Modules Business (lot 8)
+    "vehicules": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier"], "ecriture": DIRECTION + ["receptionniste", "vendeur"]},
+    "navette": {"lecture": DIRECTION + ["receptionniste", "vendeur", "agent_etage"], "ecriture": DIRECTION + ["receptionniste"]},
+    "change": {"lecture": DIRECTION + ["caissier", "comptable"], "ecriture": DIRECTION + ["caissier"]},
     # Rapports : chaque rapport précise lui-même les rôles autorisés (routes/rapports.py)
     "satisfaction": {"lecture": DIRECTION + ["receptionniste", "gouvernante"], "ecriture": DIRECTION + ["receptionniste"]},
     "menu": {"lecture": DIRECTION + ["receptionniste", "vendeur", "caissier"], "ecriture": DIRECTION + ["receptionniste", "vendeur"]},
