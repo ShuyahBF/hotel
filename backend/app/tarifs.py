@@ -47,10 +47,14 @@ def depart_pour(type_sejour: str, arrivee: date, nombre: int) -> date:
 
 def prix_sejour(ch: dict, type_sejour: str, arrivee: date, depart: date) -> int:
     """Montant TTC de l'hébergement pour la chambre (dictionnaire), le type de séjour et les dates."""
+    from . import saisons  # import tardif : saisons dépend des modes et de la base
+    if type_sejour == "nuit":
+        # Lot 14 : chaque nuit a son prix (tarif de base ou règle saisonnière) ; sans règle, résultat identique à avant
+        return sum(p for _, p, _ in saisons.prix_nuits(ch, arrivee, depart))
     k = nb_periodes(type_sejour, arrivee, depart)
-    tarif = {"nuit": ch["tarif_nuit"], "semaine": ch.get("tarif_semaine") or ch["tarif_nuit"] * 7,
-             "mois": ch.get("tarif_mois") or ch["tarif_nuit"] * 30}[type_sejour]
-    return k * tarif
+    tarif = {"semaine": ch.get("tarif_semaine") or ch["tarif_nuit"] * 7, "mois": ch.get("tarif_mois") or ch["tarif_nuit"] * 30}[type_sejour]
+    # Forfaits semaine / mois : ajustés du rapport saisonnier moyen sur les nuits du séjour (arrondi à 5 FCFA)
+    return saisons._arrondi5(k * tarif * saisons.coefficient(ch, arrivee, depart))
 
 
 def verifier_dates(arrivee: date, depart: date, type_sejour: str) -> str | None:
