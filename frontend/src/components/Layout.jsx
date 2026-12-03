@@ -12,6 +12,7 @@ import { useAuth } from "../lib/auth";
 import { titreMenu } from "../lib/titreMenu";
 import { avecAvis } from "../lib/avis";
 import Version from "./Version";
+import BandeauHorsLigne from "./BandeauHorsLigne";
 
 // Compteurs des bulles du menu, partagés avec les pages (la messagerie les rafraîchit après lecture)
 const CtxCompteurs = createContext({ compteurs: {}, rafraichir: () => {} });
@@ -150,6 +151,7 @@ export default function Layout() {
               )}
             </div>
           </header>
+          <BandeauHorsLigne />
           <main className="min-w-0 flex-1 p-3 sm:p-6"><div className="mx-auto w-full max-w-7xl"><Outlet /></div></main>
         </div>
       </div>

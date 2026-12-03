@@ -1,6 +1,7 @@
 // Session de l'utilisateur connecté : jeton, profil, droits par module (envoyés par le serveur).
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { ecrireJeton, get, lireJeton, post } from "./api";
+import { toutVider } from "./horsLigne";
 
 const Ctx = createContext(null);
 export const useAuth = () => useContext(Ctx);
@@ -28,7 +29,8 @@ export function AuthProvider({ children }) {
     setUser(r.utilisateur);
     return r.utilisateur;
   }, []);
-  const deconnecter = useCallback(() => { ecrireJeton(null); setUser(null); }, []);
+  // Déconnexion : le cache local et la file hors connexion sont vidés (aucune donnée ne reste sur le poste)
+  const deconnecter = useCallback(() => { ecrireJeton(null); toutVider(); setUser(null); }, []);
   // peut("clients") = droit de lecture ; peut("clients", true) = droit d'écriture
   const peut = useCallback((module, ecriture = false) => !!user?.droits?.[module]?.[ecriture ? "ecriture" : "lecture"], [user]);
 

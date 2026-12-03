@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db, donnees_test, photos_demo, presence, seed_base
+from . import idempotence
 from .routes import (admin_test, auth, automations, business, enquetes, menus, police, tv, chambres, clients, entreprises, factures, integrations, messagerie, paiements, parametres, personnel, public,
                      rapports, reservations, services, stats, webhooks)
 
@@ -52,6 +53,7 @@ def fichier_envoye(nom: str, v: str = ""):
 
 # Compression gzip des réponses (JSON de l'API, fichiers du site) : 3 à 5 fois moins de données à transférer
 app.add_middleware(GZipMiddleware, minimum_size=500)
+app.middleware("http")(idempotence.middleware)  # rejeu sans doublon des actions faites hors connexion (lot 9)
 
 
 @app.middleware("http")

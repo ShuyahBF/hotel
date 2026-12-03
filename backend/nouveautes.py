@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 9,
+        "titre": "Travail hors connexion et modules accordés par souscription",
+        "description": "Quand Internet est coupé, le site s'ouvre quand même (coquille mise en cache), affiche les dernières données lues et garde les actions (réservation, client, encaissement, arrivée, départ, services, change…) dans une file d'attente sur le poste ; au retour d'Internet elles sont rejouées dans l'ordre, sans doublon, et les conflits (ex. chambre déjà prise) sont signalés au lieu d'être perdus. Le super-administrateur coche aussi les modules accordés à l'hôtel selon sa souscription (Paramètres → Mode de fonctionnement).",
+        "date": "03/12/2026",
+        "rubrique": "Mode De Fonctionnement",
+    },
+    {
         "lot": 8,
         "titre": "Modules Business : véhicules, navette aéroport et change",
         "description": "Location de véhicules (parc, réservation sans chevauchement, départ, retour avec kilométrage et supplément) ; navette aéroport (planning des courses, chauffeur, vol, tarif, confirmation et suivi) ; opérations de change (taux d'achat et de vente par devise, pièce d'identité au-delà du seuil, résumé du jour et marge). Les locations et navettes terminées rattachées à un séjour sont facturées avec le séjour. Réservés au mode Business.",
