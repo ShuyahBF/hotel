@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 22,
+        "titre": "Pointage par carte NFC et apparence du 2e écran",
+        "description": "Les cartes NFC peuvent être associées au personnel : un passage sur le terminal pointe l'arrivée, le suivant le départ. Le super-administrateur règle les couleurs et la taille du montant du 2e écran dans Terminaux.",
+        "date": "03/12/2026",
+        "rubrique": "Terminaux",
+    },
+    {
         "lot": 21,
         "titre": "Fichiers déposés par les terminaux",
         "description": "Un terminal activé peut déposer un fichier .apk (outils du constructeur, pour adapter l'application au matériel). La direction les télécharge ou les supprime depuis l'écran Terminaux, section « Fichiers déposés ».",

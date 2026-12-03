@@ -12,7 +12,7 @@ import { Champ, Entree, Grille, Liste } from "../../components/Champs";
 import { BoutonActualiser, BoutonIcone, BoutonPrincipal } from "../../components/Boutons";
 
 // Formulaire vide d'un terminal
-const VIDE = { nom: "", config: { largeur: 32, modes: [], pied_ticket: "Merci de votre confiance", lecture_sms: false, expediteurs_sms: ["OrangeMoney", "Orange Money", "MoovMoney", "Moov Money", "Wave"], ecran_client: true, message_accueil: "Bienvenue", message_merci: "Merci de votre visite" } };
+const VIDE = { nom: "", config: { largeur: 32, modes: [], pied_ticket: "Merci de votre confiance", lecture_sms: false, expediteurs_sms: ["OrangeMoney", "Orange Money", "MoovMoney", "Moov Money", "Wave"], ecran_client: true, message_accueil: "Bienvenue", message_merci: "Merci de votre visite", ecran_fond: "#000000", ecran_titre: "#7DD3FC", ecran_texte: "#FFFFFF", ecran_taille_montant: 58 } };
 const LARGEURS = [{ valeur: 32, libelle: "32 caractères — papier 58 mm" }, { valeur: 42, libelle: "42 caractères" }, { valeur: 48, libelle: "48 caractères — papier 80 mm" }];
 
 // Pastille d'état : couleur + libellé
@@ -27,7 +27,8 @@ const cleEtat = (t) => (t.statut === "desactive" ? "desactive" : t.statut === "e
 const basculer = (liste, v) => (liste.includes(v) ? liste.filter((x) => x !== v) : [...liste, v]);
 
 export default function Terminaux() {
-  const { peut } = useAuth();
+  const { peut, user } = useAuth();
+  const superAdmin = user?.role === "super_admin";
   const ecriture = peut("terminaux", true);
   const [donnees, setDonnees] = useState(null);
   const [form, setForm] = useState(null);
@@ -158,6 +159,24 @@ export default function Terminaux() {
               <Champ label="Message d'accueil (écran client)" aide="Affiché sur le 2e écran quand aucune facture n'est en cours"><Entree maxLength={80} value={form.config.message_accueil} onChange={(e) => majConfig("message_accueil", e.target.value)} /></Champ>
               <Champ label="Message de remerciement (écran client)"><Entree maxLength={80} value={form.config.message_merci} onChange={(e) => majConfig("message_merci", e.target.value)} /></Champ>
             </Grille>
+            {superAdmin && (
+              <div className="rounded-xl border border-slate-200 p-3 space-y-3">
+                <div className="text-sm font-semibold">Apparence du 2e écran (super-administrateur)</div>
+                <div className="flex flex-wrap gap-2">
+                  {[["Noir", "#000000", "#7DD3FC", "#FFFFFF"], ["Gris foncé", "#1F2937", "#7DD3FC", "#FFFFFF"], ["Bleu nuit", "#0E1F3D", "#7DD3FC", "#FFFFFF"], ["Blanc", "#FFFFFF", "#1E90FF", "#0E1F3D"]].map(([n, f, t, x]) => (
+                    <button type="button" key={n} className="px-3 py-1 rounded-lg border text-xs" style={{ background: f, color: x, borderColor: t }}
+                      onClick={() => setForm((fm) => ({ ...fm, config: { ...fm.config, ecran_fond: f, ecran_titre: t, ecran_texte: x } }))}>{n}</button>
+                  ))}
+                </div>
+                <Grille>
+                  <Champ label="Fond"><input type="color" value={form.config.ecran_fond} onChange={(e) => majConfig("ecran_fond", e.target.value)} /></Champ>
+                  <Champ label="Couleur du titre"><input type="color" value={form.config.ecran_titre} onChange={(e) => majConfig("ecran_titre", e.target.value)} /></Champ>
+                  <Champ label="Couleur du texte"><input type="color" value={form.config.ecran_texte} onChange={(e) => majConfig("ecran_texte", e.target.value)} /></Champ>
+                  <Champ label="Taille du montant" aide="30 à 80"><Entree type="number" min={30} max={80} value={form.config.ecran_taille_montant} onChange={(e) => majConfig("ecran_taille_montant", Number(e.target.value) || 58)} /></Champ>
+                </Grille>
+                <p className="text-xs text-slate-500">Enregistrez, puis sur le terminal : Réglages → « Tester l'écran client ». Noir par défaut : le plus net sur cet écran.</p>
+              </div>
+            )}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.config.ecran_client !== false} onChange={(e) => majConfig("ecran_client", e.target.checked)} />Utiliser le double écran (face client) si le terminal en possède un</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.config.lecture_sms} onChange={(e) => majConfig("lecture_sms", e.target.checked)} />Lire les SMS de paiement mobile (ils arrivent dans « SMS De Paiement », à vérifier)</label>
             {form.config.lecture_sms && <Champ label="Expéditeurs lus" aide="Noms des expéditeurs séparés par des virgules ; les autres SMS ne sont jamais lus"><Entree value={(form.config.expediteurs_sms || []).join(", ")} onChange={(e) => majConfig("expediteurs_sms", e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} /></Champ>}
