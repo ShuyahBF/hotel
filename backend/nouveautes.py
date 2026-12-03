@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 24,
+        "titre": "Fin des pages blanches après un déploiement",
+        "description": "Un onglet resté ouvert pendant une mise à jour pouvait afficher une page blanche en ouvrant un module (Paramètres, Entreprises…). Le site se recharge maintenant tout seul une fois ; si la page ne peut toujours pas s'afficher, un message avec « Actualiser » remplace la page blanche et le menu reste utilisable.",
+        "date": "03/12/2026",
+        "rubrique": "Établissement",
+    },
+    {
         "lot": 23,
         "titre": "Verrou PIN des Réglages du terminal",
         "description": "Un code PIN (4 à 8 chiffres, gardé haché) protège l'accès aux Réglages du terminal depuis la page de connexion et la liste des factures. Il se définit, se change ou se supprime à distance dans Terminaux.",

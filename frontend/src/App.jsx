@@ -1,6 +1,8 @@
 // Routes du site : pages publiques (accueil, ma réservation), connexion, portail du personnel (protégé par les droits de lecture).
-import React, { Suspense, lazy } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import React, { Suspense } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { lazyRetry as lazy } from "./lib/chargementPage";
+import ErreurPage from "./components/ErreurPage";
 import { useAuth } from "./lib/auth";
 import Layout from "./components/Layout";
 import Chargement from "./components/Chargement";
@@ -56,7 +58,8 @@ function Portail() {
 function Page({ module, element }) {
   const { peut } = useAuth();
   if (module && !peut(module)) return <Vide icone={ShieldAlert} titre="Accès non autorisé" texte="Votre rôle n'a pas accès à cette page." />;
-  return element;
+  const { pathname } = useLocation();
+  return <ErreurPage key={pathname}>{element}</ErreurPage>;       // une page en erreur n'efface plus tout le site
 }
 
 export default function App() {
