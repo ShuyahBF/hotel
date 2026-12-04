@@ -2,6 +2,13 @@
 
 NOUVEAUTES = [
     {
+        "lot": 31,
+        "titre": "Application installable sur iPhone, iPad et Android (PWA)",
+        "description": "Le site s'installe comme une application « HMR » avec son icône : sur iPhone / iPad, dans Safari, Partager puis « Sur l'écran d'accueil » ; sur Android et ordinateur, bouton « Installer l'application ». Les étapes adaptées à l'appareil sont dans Mon compte. Le site s'ouvre sans Internet (dernière page chargée) et les actions exigent la connexion. Pas de notifications sur iPhone dans cette version.",
+        "date": "04/12/2026",
+        "rubrique": "Mon compte",
+    },
+    {
         "lot": 30,
         "titre": "Gestion des clés d'accès des appareils",
         "description": "Chaque agent voit ses appareils enregistrés (Mon compte) avec la date de dernière connexion et peut en retirer un. L'administrateur voit toutes les clés (Paramètres, rubrique « Clés D'accès ») et retire l'appareil d'un agent qui a perdu son téléphone ; chaque retrait est tracé dans le journal d'audit.",

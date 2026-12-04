@@ -71,6 +71,10 @@ async def en_tetes_securite(request, call_next):
     return rep
 
 
+# Le manifeste de l'application installable (PWA) doit être servi avec son type officiel
+import mimetypes  # noqa: E402
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
 # Site React compilé (dossier frontend/dist) : toute adresse inconnue renvoie index.html (navigation interne)
 if (config.FRONTEND_DIST / "index.html").exists():
     app.mount("/assets", StaticFiles(directory=config.FRONTEND_DIST / "assets"), name="assets")

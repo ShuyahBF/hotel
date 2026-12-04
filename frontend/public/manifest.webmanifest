@@ -1,0 +1,16 @@
+{
+  "name": "Hôtel Management Ressources",
+  "short_name": "HMR",
+  "description": "Gestion de l'hôtel pour la direction : tableau de bord, réservations, chambres, factures, SMS de paiement.",
+  "lang": "fr",
+  "start_url": "/connexion",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F8FAFC",
+  "theme_color": "#0E1F3D",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
