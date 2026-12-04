@@ -1,7 +1,18 @@
 """Lot 14 : tarifs saisonniers (prix par nuit, priorités, week-ends, annuel, séjour minimum, forfaits)."""
 from datetime import date, timedelta
 
+import pytest
+
 from .test_lot5 import _sejour_entreprise
+
+
+@pytest.fixture(autouse=True)
+def _nettoyer_regles(client, super_h):
+    """Les règles de tarif créées ici sont supprimées après chaque test : elles restaient en base pour toute la suite (client de session) et
+    faussaient d'autres tests selon le jour (règle annuelle « Week-end » −10 % les vendredis et samedis, « Fêtes » +30 % fin décembre)."""
+    yield
+    for r in client.get("/api/tarifs/regles", headers=super_h).json()["regles"]:
+        client.delete(f"/api/tarifs/regles/{r['id']}", headers=super_h)
 
 
 def _regle(client, h, **kw):
